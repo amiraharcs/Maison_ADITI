@@ -1,0 +1,14 @@
+# Template: two kinds of rule. pattern = a regex checked by code (free). judge = a yes/no question for the LLM.
+# severity block = output rejected; warn = noted. Replace the example rules with your brand's.
+brand: your-brand
+version: 1
+scoring:
+  max_warn_failures: 1
+rules:
+  - {id: V01, name: no hype words, type: pattern, severity: block, pattern: "(?i)\\b(iconic|must[- ]have)\\b"}
+  - {id: V02, name: no exclamation marks, type: pattern, severity: warn, pattern: "!"}
+  - {id: V20, name: calm tone, type: judge, severity: warn, question: "Is the text calm and unhurried?"}
+test_examples:
+  good: ["A slow-poured candle for a quiet evening."]
+  bad:
+    - {text: "Our most iconic candle ever!", expect: [V01, V02]}

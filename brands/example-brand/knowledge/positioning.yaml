@@ -1,0 +1,12 @@
+area: positioning
+brand: example-brand
+source_document: "Fictional example (no real brand)"
+version: 1
+
+entries:
+  - id: positioning.one-line
+    title: Positioning in one line
+    visibility: public
+    verbatim: true
+    content: Example Brand makes slow-poured candles for quiet evenings.
+    sources: ["Example document > Positioning"]

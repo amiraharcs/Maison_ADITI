@@ -1,0 +1,18 @@
+# Template: copy to brands/<your-brand>/knowledge/<area>.yaml and fill in.
+# Rules: one fact per entry, every entry has sources, unknown facts are null (never guessed).
+area: positioning            # positioning | philosophy | archetypes | collection | audience
+brand: your-brand            # lowercase-with-hyphens
+source_document: "Name and revision of the brand document"
+version: 1
+
+entries:
+  - id: positioning.one-line         # <area>.<short-name>, unique
+    title: Positioning in one line
+    visibility: public               # public = may appear in client copy; internal = agent guidance only
+    verbatim: true                   # true = the brand's exact approved wording
+    content: One sentence the brand uses to describe itself.
+    sources: ["Section name in the source document"]
+
+# For area: archetypes, use an `archetypes:` list instead of `entries:`.
+# Each archetype needs: id, composition, inner_quality, flowers, public_language,
+# must_not_become, mood, notes, sources. See knowledge.schema.json.

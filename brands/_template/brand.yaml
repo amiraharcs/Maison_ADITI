@@ -1,0 +1,5 @@
+# Copy this folder to brands/<your-brand>/ and fill in.
+id: your-brand            # must match the folder name
+display_name: Your Brand
+language: en-GB
+description: One line on what the brand is.

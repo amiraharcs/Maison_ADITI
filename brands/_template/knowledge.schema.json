@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "brand-knowledge.schema.json",
+  "title": "Brand knowledge file",
+  "description": "One file per knowledge area (positioning, philosophy, archetypes, collection, audience). Brand-neutral, so any brand can fill it.",
+  "type": "object",
+  "required": ["area", "brand", "source_document", "version"],
+  "properties": {
+    "area": {"enum": ["positioning", "philosophy", "archetypes", "collection", "audience"]},
+    "brand": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+    "source_document": {"type": "string"},
+    "version": {"type": "integer", "minimum": 1},
+    "entries": {"type": "array", "items": {"$ref": "#/$defs/entry"}},
+    "usage_rules": {"type": "array", "items": {"$ref": "#/$defs/entry"}},
+    "archetypes": {"type": "array", "items": {"$ref": "#/$defs/archetype"}}
+  },
+  "if": {"properties": {"area": {"const": "archetypes"}}},
+  "then": {"required": ["archetypes"]},
+  "else": {"required": ["entries"]},
+  "additionalProperties": false,
+  "$defs": {
+    "sources": {
+      "description": "Section(s) of the source document this fact came from. Every fact must trace back.",
+      "type": "array", "items": {"type": "string"}, "minItems": 1
+    },
+    "open_questions": {
+      "description": "Numbers of unanswered questions for the brand owner that affect this entry.",
+      "type": "array", "items": {"type": "integer"}
+    },
+    "entry": {
+      "type": "object",
+      "required": ["id", "visibility", "content", "sources"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9-]+\\.[a-z0-9-]+$"},
+        "title": {"type": "string"},
+        "visibility": {
+          "description": "public: wording may appear in client-facing output. internal: guidance for the agent only.",
+          "enum": ["public", "internal"]
+        },
+        "verbatim": {"description": "true when content is the brand's exact approved wording.", "type": "boolean"},
+        "priority": {"enum": ["guardrail", "normal"]},
+        "content": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+        "usage_note": {"type": "string"},
+        "facts": {"type": "object"},
+        "stages": {"type": "array", "items": {"type": "object"}},
+        "open_questions": {"$ref": "#/$defs/open_questions"},
+        "sources": {"$ref": "#/$defs/sources"}
+      },
+      "additionalProperties": false
+    },
+    "archetype": {
+      "type": "object",
+      "required": ["id", "composition", "inner_quality", "flowers", "public_language", "must_not_become", "mood", "notes", "sources"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^archetype\\.[a-z0-9-]+$"},
+        "composition": {"type": "string"},
+        "aspect": {"type": ["string", "null"]},
+        "is_signature": {"type": "boolean"},
+        "inner_quality": {"type": "string"},
+        "flowers": {"type": "array", "items": {"type": "string"}},
+        "flower_language": {"type": "array", "items": {"type": "string"}},
+        "creative_intention": {"type": "array", "items": {"type": "string"}},
+        "creative_translation": {"type": "array", "items": {"type": "string"}},
+        "mood": {"description": "null when unknown. Never guess.", "type": ["string", "array", "null"]},
+        "notes": {"description": "Olfactory notes. null when unknown.", "type": ["array", "null"]},
+        "public_language": {"description": "The human quality to use in public copy.", "type": "string"},
+        "must_not_become": {"type": "array", "items": {"type": "string"}},
+        "open_questions": {"$ref": "#/$defs/open_questions"},
+        "sources": {"$ref": "#/$defs/sources"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

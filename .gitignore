@@ -1,0 +1,32 @@
+# Secrets: real keys live only in .env, never in git
+.env
+.env.*
+!.env.example
+
+# Confidential brand data.
+# The repo is public, so every brand folder is ignored except the template and
+# the fictional example brand. Remove these lines only once the repo is private.
+brands/*
+!brands/_template/
+!brands/example-brand/
+
+# Confidential source documents, wherever they end up
+*.pdf
+!docs/**/*.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+*.egg-info/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Local logs (token usage etc.)
+logs/

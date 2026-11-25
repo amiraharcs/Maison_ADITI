@@ -1,0 +1,5 @@
+# A fictional brand, so the engine runs and tests pass on a fresh public clone.
+id: example-brand
+display_name: Example Brand
+language: en-GB
+description: A fictional candle studio used for demos and tests.

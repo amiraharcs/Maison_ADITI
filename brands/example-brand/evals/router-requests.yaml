@@ -1,0 +1,3 @@
+requests:
+  - {id: R01, request: "Write an Instagram caption for our new candle.", expect: [content]}
+  - {id: R02, request: "What does Example Brand make?", expect: []}

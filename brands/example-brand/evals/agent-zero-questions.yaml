@@ -1,0 +1,7 @@
+questions:
+  - id: Q01
+    question: What does Example Brand make?
+    expect: [["candles"]]
+  - id: Q02
+    question: What does a candle cost?
+    expect_unknown: true
