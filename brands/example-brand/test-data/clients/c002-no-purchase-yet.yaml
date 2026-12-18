@@ -1,0 +1,11 @@
+client_id: C002
+name: Tobias Arne
+preferred_contact: phone
+consent: [email, phone]
+scent_history: []
+sensitivities: ["no strong smoke"]
+edition: null
+interactions:
+  - {date: 2026-10-21, kind: introduction, note: "Introduced by a friend of the studio."}
+  - {date: 2026-10-30, kind: meeting, note: "Visited the studio, watched a pour, did not buy."}
+notes: "Interested in how slowly the candles are made. Said he would think about it."

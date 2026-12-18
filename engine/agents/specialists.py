@@ -1,10 +1,16 @@
-"""Specialist agents. Sprint 1: stubs that honour the contract and return placeholders."""
+"""Specialist agents: the registry, plus stubs for agents not built yet.
+
+A stub honours the Task/Result contract and returns a placeholder, so the orchestrator can
+be built and tested before every agent exists."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Protocol
 
+from engine.brand import Brand
 from engine.contracts import AgentName, Result, Task
+from engine.llm import LLMProvider
 
 # What each agent does. The router reads these descriptions to choose.
 SPECIALISTS: dict[AgentName, str] = {
@@ -21,7 +27,8 @@ SPECIALISTS: dict[AgentName, str] = {
 }
 
 # Agents whose output may reach clients, so it must pass the brand check.
-CLIENT_FACING: set[AgentName] = {"content", "crm"}
+# (SEO titles and meta descriptions are what searchers see.)
+CLIENT_FACING: set[AgentName] = {"content", "crm", "seo"}
 
 
 @dataclass
@@ -36,5 +43,28 @@ class StubAgent:
         return Result(task_id=task.task_id, agent=self.name, status="ok", output={"text": text})
 
 
-def get_agents() -> dict[AgentName, StubAgent]:
-    return {name: StubAgent(name) for name in SPECIALISTS}
+class Agent(Protocol):
+    """Anything with run(task) -> Result can be a specialist."""
+
+    def run(self, task: Task) -> Result: ...
+
+
+def get_agents(
+    brand: Brand | None = None, provider: LLMProvider | None = None
+) -> dict[AgentName, Agent]:
+    """Stubs for every agent, replaced by the real ones that exist when a model is given."""
+    agents: dict[AgentName, Agent] = {name: StubAgent(name) for name in SPECIALISTS}
+    if brand is not None and provider is not None:
+        # Imported here, not at the top: these modules import this one (a cycle otherwise).
+        from engine.agents.competitor import CompetitorAgent
+        from engine.agents.content import ContentAgent
+        from engine.agents.crm import CRMAgent
+        from engine.agents.research import ResearchAgent
+        from engine.agents.seo import SEOAgent
+
+        agents["content"] = ContentAgent(brand, provider)
+        agents["research"] = ResearchAgent(brand, provider)
+        agents["competitor"] = CompetitorAgent(brand, provider)
+        agents["crm"] = CRMAgent(brand, provider)
+        agents["seo"] = SEOAgent(brand, provider)
+    return agents

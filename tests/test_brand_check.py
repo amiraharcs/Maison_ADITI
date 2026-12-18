@@ -10,7 +10,9 @@ BRAND = load_brand(REPO_ROOT / "brands" / "example-brand")
 
 def judge(passed: bool, facts=None):
     out = {
-        "verdicts": [{"id": "V20", "passed": passed, "reason": "tone check"}],
+        "verdicts": [
+            {"id": v, "passed": passed, "reason": "tone check"} for v in ("V20", "V21", "V22")
+        ],
         "fact_issues": facts or [],
         "suggested_rewrite": "A quiet candle.",
     }

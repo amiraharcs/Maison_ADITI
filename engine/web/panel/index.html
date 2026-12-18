@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Defence in depth: only our own scripts run, and the page only talks to its own server.
+     Data from the API is always inserted as text (textContent), never as HTML. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<title>Agents control panel</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="panel.css">
+<script src="panel.js" defer></script>
+</head>
+<body>
+
+<!-- LOGIN -->
+<section id="login" class="login" hidden>
+  <div class="orb orb-1" aria-hidden="true"></div>
+  <div class="orb orb-2" aria-hidden="true"></div>
+  <div class="orb orb-3" aria-hidden="true"></div>
+  <div class="login-card rise">
+    <svg class="fade" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true" fill="none" stroke="#3F4B35" stroke-width="1.2"><circle cx="28" cy="28" r="26"></circle><path d="M28 12c6 8 6 16 0 32c-6-16-6-24 0-32z"></path><path d="M14 30c8-2 20-2 28 0"></path></svg>
+    <div class="stack-6">
+      <span class="eyebrow wide">Owner panel</span>
+      <h1 id="login-brand" class="login-title">&nbsp;</h1>
+    </div>
+    <div class="rule-line"></div>
+    <p class="login-ready">Your agents are ready.</p>
+    <button id="enter" class="btn btn-primary btn-lg" type="button">Enter</button>
+    <span id="login-note" class="small muted"></span>
+  </div>
+</section>
+
+<!-- APP -->
+<div id="app" class="app fade" hidden>
+  <nav class="sidebar" aria-label="Main">
+    <div class="stack-4">
+      <span id="side-brand" class="side-brand">&nbsp;</span>
+      <span class="eyebrow">Agents control panel</span>
+    </div>
+    <div class="stack-6">
+      <label for="brand" class="small muted">Brand</label>
+      <select id="brand" class="select"></select>
+      <span id="brand-note" class="small muted"></span>
+    </div>
+    <div id="nav" class="nav">
+      <a href="#/overview" data-screen="overview">Overview</a>
+      <a href="#/ask" data-screen="ask">Ask Agent Zero</a>
+      <a href="#/knowledge" data-screen="knowledge">Brand knowledge</a>
+      <a href="#/reports" data-screen="reports">Reports</a>
+      <a href="#/clients" data-screen="clients">Clients (CRM)</a>
+    </div>
+    <div class="side-foot">
+      <div class="card spend">
+        <span class="small muted">This month's spend</span>
+        <span class="spend-value"><span id="spend-value">…</span> <span id="spend-budget" class="spend-budget"></span></span>
+        <div class="bar"><div id="spend-bar" class="bar-fill"></div></div>
+      </div>
+      <a href="#/login" class="btn btn-ghost">Sign out</a>
+    </div>
+  </nav>
+
+  <main class="main">
+    <div class="main-inner">
+
+      <!-- OVERVIEW -->
+      <section data-view="overview" class="view" hidden>
+        <header class="head rise">
+          <div>
+            <p class="eyebrow">Overview</p>
+            <h1 class="title">Your agents, at a glance</h1>
+          </div>
+          <a href="#/ask" class="btn btn-primary">Ask Agent Zero</a>
+        </header>
+        <div id="kpis" class="kpis"></div>
+        <section class="stack-14">
+          <h2 class="h2">Agents</h2>
+          <div id="agents" class="agents"></div>
+        </section>
+        <section class="stack-10">
+          <h2 class="h2">Recent activity</h2>
+          <ul id="activity" class="list-card"></ul>
+        </section>
+      </section>
+
+      <!-- ASK -->
+      <section data-view="ask" class="view" hidden>
+        <header class="rise">
+          <p class="eyebrow">Ask</p>
+          <h1 class="title">Agent Zero</h1>
+          <p class="lede">Ask a question or give a task. Agent Zero decides which specialists to call, then checks the answer against the brand voice before you see it.</p>
+        </header>
+        <div class="split">
+          <div class="split-main stack-16">
+            <div id="messages" class="messages"></div>
+            <form id="ask-form" class="ask-form">
+              <label for="ask" class="sr-only">Message</label>
+              <input id="ask" autocomplete="off" maxlength="4000" placeholder="e.g. Write a winter newsletter intro, 80 words">
+              <select id="route" class="select-soft" aria-label="Who should answer">
+                <option value="auto">Auto (Agent Zero routes)</option>
+                <option value="agent_zero">Agent Zero only</option>
+                <option value="content">Content only</option>
+                <option value="research">Research only</option>
+                <option value="competitor">Competitor only</option>
+                <option value="seo">SEO only</option>
+                <option value="crm">CRM only</option>
+              </select>
+              <button id="send" class="btn btn-primary" type="submit">Send</button>
+            </form>
+          </div>
+          <aside id="trace" class="split-side stack-14 rise delay-15" aria-label="How this answer was made"></aside>
+        </div>
+      </section>
+
+      <!-- KNOWLEDGE -->
+      <section data-view="knowledge" class="view" hidden>
+        <header class="head rise">
+          <div>
+            <p class="eyebrow">Brand knowledge</p>
+            <h1 class="title">What the agents know</h1>
+          </div>
+          <button id="toggle-add" class="btn btn-primary" type="button">Add data</button>
+        </header>
+        <div id="add-panel" class="card dashed rise stack-12" hidden>
+          <label for="paste" class="strong">Paste notes</label>
+          <textarea id="paste" rows="4" maxlength="8000" placeholder="e.g. A new product, what it is made of, its size."></textarea>
+          <p class="small muted">The Research agent turns this into a structured entry. You review it, the schema validator checks it, and only then is it saved.</p>
+          <div class="row-wrap">
+            <button id="draft-btn" class="btn btn-primary" type="button">Turn into an entry</button>
+          </div>
+          <div id="draft-out"></div>
+        </div>
+        <div class="split">
+          <ul id="files" class="list-card split-narrow"></ul>
+          <div id="file-view" class="card split-main rise delay-10"></div>
+        </div>
+      </section>
+
+      <!-- REPORTS -->
+      <section data-view="reports" class="view" hidden>
+        <header class="head rise">
+          <div>
+            <p class="eyebrow">Competitor and research reports</p>
+            <h1 class="title">Reports</h1>
+          </div>
+          <a href="#/ask?route=competitor" class="btn btn-primary">Run a new report</a>
+        </header>
+        <div class="split">
+          <ul id="reports" class="list-card split-narrow"></ul>
+          <article id="report-view" class="card split-main rise delay-10"></article>
+        </div>
+      </section>
+
+      <!-- CLIENTS -->
+      <section data-view="clients" class="view" hidden>
+        <header class="head rise">
+          <div>
+            <p class="eyebrow">CRM · provisional</p>
+            <h1 class="title">Clients</h1>
+          </div>
+        </header>
+        <div class="split">
+          <div class="card table-wrap split-main">
+            <table class="table">
+              <thead><tr><th>Client</th><th>Contact</th><th>Last touch</th><th>Consent</th></tr></thead>
+              <tbody id="clients"></tbody>
+            </table>
+          </div>
+          <aside id="client-view" class="card split-side stack-14 rise delay-10" aria-label="Client record"></aside>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

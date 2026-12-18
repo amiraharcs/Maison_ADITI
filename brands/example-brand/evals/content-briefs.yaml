@@ -1,0 +1,11 @@
+# Content agent test briefs (S2-02). Each brief is run once; the eval reports how many drafts
+# pass the brand check first time and after one automatic revision. Target: 80% of drafts.
+briefs:
+  - {id: C01, brief: "Introduce our slow-poured candle to new followers.", platform: instagram}
+  - {id: C02, brief: "A caption for a photo of a candle lit on a rainy evening.", platform: instagram}
+  - {id: C03, brief: "Explain why we pour slowly, for people who have never heard of us.", platform: website}
+  - {id: C04, brief: "Three-frame story about the first evening of autumn.", platform: story}
+  - {id: C05, brief: "A short video idea showing the pouring process.", platform: short-video}
+  - {id: C06, brief: "A newsletter opening for the start of winter.", platform: newsletter}
+  - {id: C07, brief: "A LinkedIn post about running a small, slow studio.", platform: linkedin}
+  - {id: C08, brief: "One line to go under the studio's name on a postcard."}

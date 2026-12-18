@@ -1,7 +1,7 @@
 area: positioning
 brand: example-brand
 source_document: "Fictional example (no real brand)"
-version: 1
+version: 2
 
 entries:
   - id: positioning.one-line
@@ -9,4 +9,30 @@ entries:
     visibility: public
     verbatim: true
     content: Example Brand makes slow-poured candles for quiet evenings.
+    sources: ["Example document > Positioning"]
+
+  - id: positioning.studio
+    title: The studio
+    visibility: public
+    content: >-
+      A two-person candle studio in a converted dairy in the countryside. Every candle is
+      poured by hand in small batches of 48 and left to cure for two weeks before it is sold.
+    facts: {people: 2, batch_size: 48, cure_time_weeks: 2, founded: null}
+    open_questions: [2]
+    sources: ["Example document > The studio"]
+
+  - id: positioning.promise
+    title: What the brand promises
+    visibility: public
+    verbatim: true
+    content: A candle that is a reason to stay in the room a little longer.
+    sources: ["Example document > Positioning"]
+
+  - id: positioning.not-this
+    title: What the brand is not
+    visibility: internal
+    priority: guardrail
+    content: >-
+      Not a lifestyle brand, not a gift-shop novelty, not a luxury status object. Never compete
+      on price, never run sales or countdowns, never chase trends or seasonal hype.
     sources: ["Example document > Positioning"]

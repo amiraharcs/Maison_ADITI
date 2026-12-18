@@ -1,0 +1,14 @@
+# Keep secrets, private brand data and local clutter out of the build context.
+.env
+.env.*
+!.env.example
+brands/*
+!brands/_template/
+!brands/example-brand/
+logs/
+.venv/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pdf
+.git/

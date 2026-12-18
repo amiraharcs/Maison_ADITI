@@ -82,3 +82,43 @@ def run_router_eval(router, requests_file: Path) -> list[RouteResult]:
             )
         )
     return results
+
+
+@dataclass
+class ContentEvalResult:
+    id: str
+    brief: str
+    platform: str
+    best_text: str
+    best_passed: bool
+    drafts: list[dict]  # as returned by the content agent
+    usages: list[Usage]
+
+
+def run_content_eval(agent, briefs_file: Path) -> list[ContentEvalResult]:
+    from engine.contracts import Task
+
+    items = yaml.safe_load(briefs_file.read_text())["briefs"]
+    results = []
+    for item in items:
+        context = {"platform": item["platform"]} if item.get("platform") else {}
+        task = Task(
+            task_id=item["id"],
+            agent="content",
+            goal=item["brief"],
+            context=context,
+            constraints=item.get("constraints", []),
+        )
+        r = agent.run(task)
+        results.append(
+            ContentEvalResult(
+                item["id"],
+                item["brief"],
+                r.output.get("platform", ""),
+                r.output.get("text", ""),
+                r.output.get("brand_check", {}).get("passed", False),
+                r.output.get("drafts", []),
+                r.usages,
+            )
+        )
+    return results

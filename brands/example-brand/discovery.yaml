@@ -1,0 +1,13 @@
+# Fictional example. PROVISIONAL, like every brand's discovery boundary.
+allowed_topics:
+  - slow candle making
+  - quiet evening rituals
+  - natural wax and how it burns
+off_limits:
+  - candle discount
+  - cheap candles
+  - candle safety certification
+style:
+  - Editorial depth over volume.
+  - Calm, unhurried titles. One clear image rather than a list of benefits.
+banned_terms: [best, cheap, cheapest, discount, deal, sale, price, top 10, dupe, must-have]

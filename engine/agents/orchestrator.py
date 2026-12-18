@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from engine.agents.agent_zero import AgentZero
 from engine.agents.brand_check import BrandChecker, BrandCheckResult
-from engine.agents.specialists import CLIENT_FACING, StubAgent, get_agents
+from engine.agents.specialists import CLIENT_FACING, Agent, get_agents
 from engine.contracts import AgentName, Result, RoutePlan, Task
 from engine.llm import Usage
 
@@ -30,7 +30,7 @@ class Orchestrator:
     answerer: AgentZero
     router: object  # LLMRouter or KeywordRouter: anything with .plan(request) -> RoutePlan
     checker: BrandChecker
-    agents: dict[AgentName, StubAgent] = field(default_factory=get_agents)
+    agents: dict[AgentName, Agent] = field(default_factory=get_agents)
     llm_brand_check: bool = False  # off while specialists are stubs: no point paying to judge
     max_revisions: int = 1
 
@@ -59,7 +59,13 @@ class Orchestrator:
             )
             result = self.agents[step.agent].run(task)
 
-            if step.agent in CLIENT_FACING:
+            usages += result.usages
+            if step.agent in CLIENT_FACING and result.output.get("brand_check", {}) is None:
+                pass  # the agent produced nothing client-facing (e.g. no draft): nothing to check
+            elif step.agent in CLIENT_FACING and "brand_check" in result.output:
+                # The agent already checked (and revised) its own output: reuse that verdict.
+                checks[task.task_id] = BrandCheckResult.model_validate(result.output["brand_check"])
+            elif step.agent in CLIENT_FACING:
                 check = self.checker.check(result.output.get("text", ""), self.llm_brand_check)
                 for _ in range(self.max_revisions):
                     if check.passed:
@@ -68,6 +74,7 @@ class Orchestrator:
                     reasons = [f"{r.id} {r.name}: {r.reason}" for r in check.rules if not r.passed]
                     task.constraints = [*task.constraints, *(f"Fix: {x}" for x in reasons)]
                     result = self.agents[step.agent].run(task)
+                    usages += result.usages
                     check = self.checker.check(result.output.get("text", ""), self.llm_brand_check)
                 checks[task.task_id] = check
                 if self.checker.last_usage and self.llm_brand_check:

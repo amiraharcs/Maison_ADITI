@@ -1,0 +1,12 @@
+client_id: C003
+name: Ines Calloway
+preferred_contact: post
+consent: [email, post]
+scent_history: ["the slow-poured candle"]
+sensitivities: []
+edition: "one slow-poured candle"
+interactions:
+  - {date: 2026-09-20, kind: delivery, note: "Posted."}
+  - {date: 2026-10-05, kind: after_note, note: "Short handwritten note."}
+  - {date: 2026-10-08, kind: reply, note: "Wrote back that she lights it on rainy evenings."}
+notes: "Prefers letters to email."

@@ -1,0 +1,30 @@
+area: audience
+brand: example-brand
+source_document: "Fictional example (no real brand)"
+version: 1
+
+entries:
+  - id: audience.who
+    title: Who buys
+    visibility: internal
+    content: >-
+      Mostly people between 30 and 55 who furnish a home slowly and buy few things, well.
+      Many buy a second candle as a gift for someone they think would understand it.
+    sources: ["Example document > Audience"]
+
+  - id: audience.values
+    title: What they value
+    visibility: internal
+    content: >-
+      Honest materials, a maker they could name, and objects that last or are used up properly.
+      They notice craft without needing it explained.
+    sources: ["Example document > Audience"]
+
+  - id: audience.turn-offs
+    title: What puts them off
+    visibility: internal
+    priority: guardrail
+    content: >-
+      Hype, urgency, discounts, influencer language, emoji-heavy posts and anything that feels
+      like it is trying to sell to them.
+    sources: ["Example document > Audience"]

@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Zero</title>
+<style>
+  :root {
+    --bg: #f7f5f1; --panel: #ffffff; --ink: #2b2925; --muted: #7a756c; --line: #e6e1d8;
+    --accent: #6b5b45; --ok: #4f6b4a; --flag: #9a5b3c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1b19; --panel: #252320; --ink: #ece8e1; --muted: #a39d92; --line: #3a3732;
+            --accent: #c8b394; --ok: #9db894; --flag: #d9a07f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.6 Georgia, "Iowan Old Style", "Times New Roman", serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 120px; }
+  header { display: flex; justify-content: space-between; align-items: baseline;
+           border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 24px; }
+  h1 { font-size: 1.2rem; font-weight: normal; letter-spacing: .04em; margin: 0; }
+  nav button { margin-left: 12px; }
+  button { font: inherit; font-size: .9rem; color: var(--accent); background: none;
+           border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  textarea, input, select { font: inherit; color: var(--ink); background: var(--panel); width: 100%;
+           border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; }
+  textarea { resize: vertical; min-height: 3.2em; }
+  .msg { margin: 0 0 22px; }
+  .who { font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .body { white-space: pre-wrap; }
+  .you .body { color: var(--muted); }
+  .result { background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+            padding: 12px 14px; margin-top: 10px; }
+  .result .body { font-size: .95rem; }
+  .chip { display: inline-block; font-size: .75rem; padding: 1px 8px; border-radius: 10px;
+          border: 1px solid currentColor; margin-left: 6px; }
+  .chip.ok { color: var(--ok); } .chip.flag { color: var(--flag); }
+  .meta { font-size: .8rem; color: var(--muted); margin-top: 6px; }
+  .meta button { font-size: .8rem; padding: 2px 8px; margin-left: 8px; }
+  .fix { margin-top: 10px; display: grid; gap: 8px; }
+  .composer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--bg);
+              border-top: 1px solid var(--line); padding: 12px 20px; }
+  .composer form { max-width: 760px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-end; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; margin-bottom: 24px; }
+  .login { max-width: 340px; margin: 18vh auto; display: grid; gap: 12px; text-align: center; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <section id="login" class="login" hidden>
+    <h1 id="login-title">Agent Zero</h1>
+    <p class="muted">Please enter the password.</p>
+    <form id="login-form"><input id="password" type="password" autocomplete="current-password" required></form>
+    <button class="primary" form="login-form">Sign in</button>
+    <p id="login-error" class="muted"></p>
+  </section>
+
+  <section id="app" hidden>
+    <header>
+      <h1 id="brand">Agent Zero</h1>
+      <nav><button id="toggle-check">Check a text</button><button id="logout">Sign out</button></nav>
+    </header>
+
+    <div id="check" class="panel" hidden>
+      <form id="check-form" class="fix">
+        <textarea id="check-text" placeholder="Paste a caption, a note or any text to check against the brand." required></textarea>
+        <div><button class="primary">Check</button></div>
+      </form>
+      <div id="check-out"></div>
+    </div>
+
+    <div id="chat"><p class="muted">Ask about the brand, or ask for work: a caption, research on an organisation, a competitor overview, a follow-up idea.</p></div>
+  </section>
+</main>
+
+<div class="composer" id="composer" hidden>
+  <form id="ask-form">
+    <textarea id="ask" rows="1" placeholder="Write to Agent Zero" required></textarea>
+    <button class="primary" id="send">Send</button>
+  </form>
+</div>
+
+<script>
+// Everything shown from the model is inserted as text (textContent), never as HTML.
+const $ = (id) => document.getElementById(id);
+const history = [];
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: "same-origin",
+  });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== "/api/login") { show(false); throw new Error("Please sign in."); }
+  if (!r.ok) throw new Error(data.detail || "Something went wrong.");
+  return data;
+}
+
+function show(signedIn) {
+  $("login").hidden = signedIn; $("app").hidden = !signedIn; $("composer").hidden = !signedIn;
+  if (signedIn) $("ask").focus(); else $("password").focus();
+}
+
+function chip(check) {
+  if (!check) return null;
+  return el("span", "chip " + (check.passed ? "ok" : "flag"),
+            (check.passed ? "brand check " : "flagged ") + check.score + "/100");
+}
+
+function fixBox(agent, original, anchor) {
+  if (anchor.querySelector(".fix")) return;
+  const box = el("form", "fix");
+  const text = el("textarea"); text.placeholder = "What is wrong, or how should it read?"; text.required = true;
+  const send = el("button", "primary", "Save as a lesson");
+  const note = el("div", "meta");
+  box.append(text, el("div"), note); box.children[1].append(send);
+  box.onsubmit = async (e) => {
+    e.preventDefault(); send.disabled = true; note.textContent = "Saving...";
+    try {
+      const l = await api("/api/feedback", { agent, original, correction: text.value });
+      note.textContent = "Saved " + l.id + ": " + l.lesson;
+      text.disabled = true;
+    } catch (err) { note.textContent = err.message; send.disabled = false; }
+  };
+  anchor.append(box); text.focus();
+}
+
+function wrongButton(agent, original, anchor) {
+  const b = el("button", "", "This is wrong");
+  b.onclick = () => fixBox(agent, original, anchor);
+  return b;
+}
+
+function addMessage(who, text) {
+  const m = el("div", "msg " + (who === "You" ? "you" : "zero"));
+  m.append(el("div", "who", who), el("div", "body", text));
+  $("chat").append(m); m.scrollIntoView({ behavior: "smooth", block: "end" });
+  return m;
+}
+
+function addReply(reply) {
+  const m = addMessage("Agent Zero", reply.text || "(no reply)");
+  for (const r of reply.results) {
+    const card = el("div", "result");
+    const head = el("div", "who", r.agent);
+    const c = chip(r.check); if (c) head.append(c);
+    card.append(head, el("div", "body", r.text));
+    const meta = el("div", "meta");
+    if (r.check && !r.check.passed) meta.append(el("div", "", r.check.failures.join("; ")));
+    meta.append(wrongButton(r.agent, r.text, card));
+    card.append(meta); m.append(card);
+  }
+  const meta = el("div", "meta", reply.kind + " · " + reply.steps + " step(s) · $" + reply.cost_usd.toFixed(4));
+  meta.append(wrongButton("agent_zero", reply.text, m));
+  m.append(meta);
+}
+
+$("login-form").onsubmit = async (e) => {
+  e.preventDefault(); $("login-error").textContent = "";
+  try { await api("/api/login", { password: $("password").value }); $("password").value = ""; show(true); }
+  catch (err) { $("login-error").textContent = err.message; }
+};
+
+$("logout").onclick = async () => { await api("/api/logout", {}); show(false); };
+$("toggle-check").onclick = () => { $("check").hidden = !$("check").hidden; if (!$("check").hidden) $("check-text").focus(); };
+
+$("ask").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("ask-form").requestSubmit(); }
+});
+
+$("ask-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const message = $("ask").value.trim(); if (!message) return;
+  $("ask").value = ""; $("send").disabled = true;
+  addMessage("You", message);
+  const thinking = addMessage("Agent Zero", "...");
+  try {
+    const reply = await api("/api/chat", { message, history });
+    thinking.remove(); addReply(reply);
+    history.push({ role: "user", content: message }, { role: "assistant", content: reply.text });
+  } catch (err) { thinking.querySelector(".body").textContent = err.message; }
+  $("send").disabled = false; $("ask").focus();
+};
+
+$("check-form").onsubmit = async (e) => {
+  e.preventDefault(); const out = $("check-out"); out.replaceChildren(el("p", "muted", "Checking..."));
+  try {
+    const r = await api("/api/brand-check", { text: $("check-text").value });
+    const card = el("div", "result"); const head = el("div", "who", "result"); head.append(chip(r));
+    card.append(head);
+    for (const f of [...r.failures, ...r.fact_issues]) card.append(el("div", "body", "· " + f));
+    if (r.suggested_rewrite) card.append(el("div", "meta", "Suggested: " + r.suggested_rewrite));
+    out.replaceChildren(card);
+  } catch (err) { out.replaceChildren(el("p", "muted", err.message)); }
+};
+
+api("/api/me").then((me) => {
+  $("brand").textContent = "Agent Zero · " + me.brand;
+  $("login-title").textContent = "Agent Zero · " + me.brand;
+  document.title = "Agent Zero · " + me.brand;
+  show(me.signed_in);
+}).catch(() => show(false));
+</script>
+</body>
+</html>

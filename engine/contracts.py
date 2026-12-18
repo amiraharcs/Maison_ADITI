@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from engine.llm import Usage
+
 AgentName = Literal["content", "research", "seo", "competitor", "crm"]
 
 
@@ -24,6 +26,7 @@ class Result(BaseModel):
     status: Literal["ok", "needs_input", "failed"]
     output: dict[str, Any]
     open_questions: list[str] = Field(default_factory=list)
+    usages: list[Usage] = Field(default_factory=list)  # every model call this step made
 
 
 # --- the router's structured output ---

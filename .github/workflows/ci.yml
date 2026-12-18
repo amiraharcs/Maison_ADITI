@@ -1,0 +1,62 @@
+# CI: runs on every push and pull request to main. Free for public repositories.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# The workflow only reads the code: it gets no permission to change the repository.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run still going for the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Only the fictional example brand exists in CI. Tests use FakeProvider: no key, no cost.
+      BRAND: example-brand
+      # Extra words the engine must never contain (e.g. the private brand's name), set as a
+      # repository variable in Settings > Secrets and variables > Actions > Variables, so the
+      # name never has to be written in the code. Empty is fine: the test still runs.
+      PRIVATE_BRAND_WORDS: ${{ vars.PRIVATE_BRAND_WORDS }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install uv (and cache downloaded packages between runs)
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.12"  # the oldest Python the project supports
+
+      - name: Install dependencies exactly as locked in uv.lock
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Check formatting
+        run: uv run ruff format --check .
+
+      - name: Tests (opt-in markers such as ollama are skipped by default)
+        run: uv run pytest
+
+  brand-safety:
+    name: Brand safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Fail if a confidential file is tracked
+        run: bash scripts/check_brand_safety.sh

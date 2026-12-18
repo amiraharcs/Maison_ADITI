@@ -17,13 +17,40 @@ class Settings(BaseSettings):
     brands_dir: Path = REPO_ROOT / "brands"
     # SecretStr hides the value if settings are ever printed or logged.
     anthropic_api_key: SecretStr | None = None
-    provider: Literal["anthropic", "ollama"] = "anthropic"
+    google_api_key: SecretStr | None = None
+    # fake: offline placeholders, no network or cost (clicking through the panel, demos)
+    provider: Literal["anthropic", "gemini", "ollama", "fake"] = "anthropic"
+    # An alias that follows Google's newest Flash; pin a version for repeatable evals.
+    gemini_model: str = "gemini-flash-latest"
     model: str = "claude-haiku-5-5"
     router_model: str | None = None  # e.g. claude-haiku-5-5 when MODEL is bigger
     effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "qwen3:8b"
+    ollama_num_ctx: int = 16384  # context window; more needs more memory
+    ollama_think: bool = False  # let thinking models reason first (better, much slower)
     usage_log: Path = REPO_ROOT / "logs" / "usage.jsonl"
+    runs_dir: Path = REPO_ROOT / "logs" / "runs"  # one trace per Agent Zero request
+    # The monthly budget range from the S1-01 research, for `engine costs`.
+    budget_low_usd: float = 20.0
+    budget_high_usd: float = 40.0
+    # Password for the owner's web page (`engine web`). The page will not start without it.
+    web_password: SecretStr | None = None
+    # The control panel's monthly budget line (US$), shown on the Overview screen.
+    monthly_budget_usd: float = 40.0
+    # Fictional brands that are safe to show anyone and to run on free model tiers.
+    # (The example brand is public by design: it ships with the repo.)
+    demo_brands: list[str] = ["example-brand"]
+    # Free model tiers. Their terms may let the provider keep or learn from prompts, so the
+    # panel API refuses to send private (non-demo) brand data to them.
+    free_providers: list[str] = ["gemini"]
+    # DEMO_ONLY=true: a public demo (scripts/demo-tunnel.sh). Only DEMO_BRANDS are served,
+    # knowledge is read-only, and the app refuses to start on the paid provider.
+    demo_only: bool = False
+
+    @property
+    def usage_dir(self) -> Path:
+        return self.usage_log.parent
 
     @property
     def brand_dir(self) -> Path:

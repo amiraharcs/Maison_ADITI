@@ -1,0 +1,22 @@
+# PROVISIONAL discovery boundary (S3-03): how visible the brand wants to be in search.
+# The SEO agent reads this. Without the file, a conservative default applies
+# (engine/discovery.py). Replace the examples with the owner's own choices.
+
+# Topic areas the brand is happy to be found for.
+allowed_topics:
+  - the craft behind the products
+  - the brand's world and its references
+
+# Topics the brand never wants to appear for. A topic containing one of these phrases is
+# refused before any search or writing happens (no cost).
+off_limits:
+  - price comparison
+  - discount
+
+# Guidance for the model.
+style:
+  - Editorial depth over volume.
+  - Inform and invite; never sell in a title or meta description.
+
+# Words that must never appear in a title or meta description (checked by code).
+banned_terms: [best, cheap, discount, deal, sale, price, top 10, dupe]

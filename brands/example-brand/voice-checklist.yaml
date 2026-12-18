@@ -1,12 +1,23 @@
+# Fictional example brand. pattern = a regex checked by code (free). judge = a yes/no question for the LLM.
+# severity block = output rejected; warn = noted.
 brand: example-brand
-version: 1
+version: 2
 scoring:
   max_warn_failures: 1
 rules:
-  - {id: V01, name: no hype words, type: pattern, severity: block, pattern: "(?i)\\b(iconic|must[- ]have)\\b"}
+  - {id: V01, name: no hype words, type: pattern, severity: block, pattern: "(?i)\\b(iconic|must[- ]have|ultimate|game[- ]changer|obsessed)\\b"}
   - {id: V02, name: no exclamation marks, type: pattern, severity: warn, pattern: "!"}
+  - {id: V03, name: no urgency or discounts, type: pattern, severity: block, pattern: "(?i)\\b(sale|discount|hurry|last chance|limited[- ]edition|selling out|sells? out|don'?t miss|grab yours)\\b"}
+  - {id: V04, name: no hashtags, type: pattern, severity: warn, pattern: "(?<![\\w&])#\\w+"}
+  - {id: V05, name: no emoji, type: pattern, severity: warn, pattern: "[\\U0001F300-\\U0001FAFF\\u2600-\\u27BF]"}
+  - {id: V06, name: no self-superlatives, type: pattern, severity: warn, pattern: "(?i)\\b(best|best[- ]?sell(ing|er)|finest|most luxurious|world[- ]class)\\b"}
   - {id: V20, name: calm tone, type: judge, severity: warn, question: "Is the text calm and unhurried?"}
+  - {id: V21, name: one clear image, type: judge, severity: warn, question: "Does the text rest on one concrete image (wax, light, a room, a time of day) rather than a list of qualities or adjectives?"}
+  - {id: V22, name: speaks to one person, type: judge, severity: warn, question: "Does the text speak to one reader, as a maker would, rather than to a crowd or a market?"}
 test_examples:
-  good: ["A slow-poured candle for a quiet evening."]
+  good:
+    - "A slow-poured candle for a quiet evening."
+    - "Low Light. Cedar and smoked tea, for the hour after the lamps go off."
   bad:
     - {text: "Our most iconic candle ever!", expect: [V01, V02]}
+    - {text: "Last chance: our best candle is selling out 🔥 #candles", expect: [V03, V04, V05, V06]}

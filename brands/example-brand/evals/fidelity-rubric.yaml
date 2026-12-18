@@ -1,0 +1,73 @@
+# Brand-fidelity rubric (S3-04), 1-5 per criterion. The six criteria come from the
+# placement brief. The engine only knows the three methods; the meaning of each level is
+# brand data. Fictional example brand: this file is public.
+criteria:
+  - id: brand_fidelity
+    name: Brand fidelity
+    method: judge
+    question: Does the output sound and feel like the brand, following its voice?
+    levels:
+      1: "Off-voice throughout; could belong to any brand, or contradicts the voice rules."
+      2: "Some brand words, but tone, rhythm or claims clash with the voice."
+      3: "Recognisably the brand, with clear lapses (a hype word, a rushed or salesy line)."
+      4: "On voice, with one small lapse a light edit fixes."
+      5: "Fully in the brand's voice; nothing to change."
+
+  - id: brand_accuracy
+    name: Brand accuracy
+    method: judge
+    question: Is every fact supported by the brand's knowledge, with nothing invented?
+    levels:
+      1: "Several invented or wrong facts."
+      2: "One invented or wrong fact."
+      3: "No invented facts, but a vague or slightly misleading claim."
+      4: "Accurate; one fact could be stated more exactly."
+      5: "Every fact is supported and stated exactly."
+
+  - id: luxury_positioning
+    name: Luxury positioning
+    method: judge
+    question: Does the output hold the brand's position (calm, crafted, unhurried) rather than mass-market selling?
+    levels:
+      1: "Mass-market: discounts, urgency, hype."
+      2: "Mostly promotional, with a few considered touches."
+      3: "Neutral: not cheapening, but not distinctive either."
+      4: "Holds the position, with one slip in register."
+      5: "Embodies the position: restraint, craft and care throughout."
+
+  - id: usability
+    name: Usability
+    method: judge
+    question: Could the owner act on or publish this output for its purpose?
+    levels:
+      1: "Not usable: wrong task, wrong format, or empty."
+      2: "Needs rewriting before use."
+      3: "Usable after moderate editing."
+      4: "Usable after a light edit."
+      5: "Usable as it is."
+
+  - id: consistency
+    name: Consistency
+    method: runs
+    question: Does the same task give equally good results each time?
+    # Spread (max - min) of the mean judged score across runs: <= 0.25 -> 5, <= 0.5 -> 4, ...
+    thresholds: [0.25, 0.5, 1.0, 1.5]
+    levels:
+      1: "Quality swings widely between runs (spread above 1.5 points)."
+      2: "Large swings (spread up to 1.5 points)."
+      3: "Noticeable variation (spread up to 1 point)."
+      4: "Small variation (spread up to 0.5 points)."
+      5: "Stable (spread up to 0.25 points)."
+
+  - id: human_editing
+    name: Human editing required
+    method: edit_distance
+    question: How much would the owner have to change before using it? (5 = nothing)
+    # Share of words changed against the owner-approved version: <= 10% -> 5, <= 25% -> 4, ...
+    thresholds: [0.10, 0.25, 0.50, 0.75]
+    levels:
+      1: "Rewritten almost entirely (over 75% of the words change)."
+      2: "Mostly rewritten (up to 75%)."
+      3: "Substantial edits (up to 50%)."
+      4: "Light edits (up to 25%)."
+      5: "Little or nothing changes (up to 10%)."

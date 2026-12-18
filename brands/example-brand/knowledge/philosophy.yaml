@@ -1,0 +1,29 @@
+area: philosophy
+brand: example-brand
+source_document: "Fictional example (no real brand)"
+version: 1
+
+entries:
+  - id: philosophy.slowness
+    title: Slowness as a method
+    visibility: public
+    content: >-
+      Slow pouring and a long cure give an even burn and a steadier scent. Slowness is a way of
+      making, not a slogan: the studio talks about it by describing the work, never by praising it.
+    sources: ["Example document > Philosophy"]
+
+  - id: philosophy.made-to-be-finished
+    title: Made to be finished
+    visibility: public
+    content: >-
+      A candle is made to be burned to the end, not kept on a shelf. Each vessel is stoneware
+      and can be reused once the wax is gone.
+    sources: ["Example document > Philosophy"]
+
+  - id: philosophy.quiet
+    title: Quiet over loud
+    visibility: internal
+    content: >-
+      The brand would rather be remembered by a few people than noticed by many. Fewer posts,
+      fewer products, fewer words.
+    sources: ["Example document > Philosophy"]

@@ -1,0 +1,53 @@
+area: collection
+brand: example-brand
+source_document: "Fictional example (no real brand)"
+version: 1
+
+entries:
+  - id: collection.materials
+    title: What every candle is made of
+    visibility: public
+    content: >-
+      A blend of rapeseed wax and beeswax, a single cotton wick, and a stoneware vessel thrown
+      by a potter nearby. No paraffin.
+    facts: {wax: "rapeseed and beeswax", wick: cotton, vessel: stoneware, paraffin: false}
+    sources: ["Example document > Materials"]
+
+  - id: collection.low-light
+    title: Low Light
+    visibility: public
+    content: >-
+      The first candle the studio made and still the one it is known for. Cedar and smoked tea,
+      for the hour after the lamps go off.
+    facts: {notes: [cedar, smoked tea], burn_time_hours: 45, size_g: 220, price: null, signature: true}
+    open_questions: [1]
+    sources: ["Example document > Collection"]
+
+  - id: collection.linen-hour
+    title: Linen Hour
+    visibility: public
+    content: >-
+      Line-dried cotton and fig leaf. A lighter candle for a spring or summer evening with the
+      window open.
+    facts: {notes: [line-dried cotton, fig leaf], burn_time_hours: 45, size_g: 220, price: null}
+    open_questions: [1]
+    sources: ["Example document > Collection"]
+
+  - id: collection.first-frost
+    title: First Frost
+    visibility: public
+    content: >-
+      Pine resin and clove. Poured once a year, in October, and gone when the batch is gone.
+      Never described as "limited" or "selling out".
+    facts: {notes: [pine resin, clove], burn_time_hours: 45, size_g: 220, price: null, seasonal: true}
+    open_questions: [1]
+    sources: ["Example document > Collection"]
+
+  - id: collection.open-questions
+    title: Open questions for the owner
+    visibility: internal
+    content:
+      - "1. Prices for each candle (not decided yet)."
+      - "2. The year the studio was founded."
+      - "3. Whether the studio ships outside the UK."
+    sources: ["Example document > Open questions"]

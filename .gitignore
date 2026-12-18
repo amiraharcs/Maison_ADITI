@@ -9,10 +9,12 @@
 brands/*
 !brands/_template/
 !brands/example-brand/
+# Generated reports stay local for every brand, the example one included.
+brands/*/reports/
+brands/*/evals/results/
 
-# Confidential source documents, wherever they end up
+# Confidential source documents, wherever they end up (CI fails on any tracked PDF)
 *.pdf
-!docs/**/*.pdf
 
 # Python
 __pycache__/
@@ -30,3 +32,5 @@ dist/
 
 # Local logs (token usage etc.)
 logs/
+# Logs of a demo-tunnel run (scripts/demo-tunnel.sh)
+.demo/

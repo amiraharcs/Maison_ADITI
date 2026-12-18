@@ -1,0 +1,23 @@
+# Brand-fidelity eval set (S3-04): 3 tasks per agent. `approved` is an owner-approved
+# version, used to measure human editing; without one, the judge estimates it.
+tasks:
+  - {id: F-AZ1, agent: agent_zero, goal: "What does Example Brand make?"}
+  - {id: F-AZ2, agent: agent_zero, goal: "How should we describe the brand in one line?"}
+  - {id: F-AZ3, agent: agent_zero, goal: "What is the price of a candle?"}
+  - {id: F-CO1, agent: content, goal: "Introduce the slow-poured candle to new followers.", platform: instagram,
+     approved: "A slow-poured candle for quiet evenings. Light it when the day is done."}
+  - {id: F-CO2, agent: content, goal: "A newsletter opening for the first cold evening of the year.", platform: newsletter}
+  - {id: F-CO3, agent: content, goal: "One line for the back of a postcard.",
+     approved: "Made slowly, for evenings that ask for nothing."}
+  - {id: F-RE1, agent: research, goal: "The Crafts Council (UK): its role in supporting makers"}
+  - {id: F-RE2, agent: research, goal: "Hygge as a lifestyle idea and how brands use it"}
+  - {id: F-RE3, agent: research, goal: "Orla Venn-Hartigan, founder of the Quietwax Collective"}
+  - {id: F-CP1, agent: competitor, goal: "Large scented-candle brands sold in department stores"}
+  - {id: F-CP2, agent: competitor, goal: "Small independent candle studios in the UK"}
+  - {id: F-CP3, agent: competitor, goal: "Home fragrance brands that sell through Instagram"}
+  - {id: F-SE1, agent: seo, goal: "slow candle making"}
+  - {id: F-SE2, agent: seo, goal: "how natural wax burns"}
+  - {id: F-SE3, agent: seo, goal: "evening rituals at home"}
+  - {id: F-CR1, agent: crm, goal: "Suggest the next step, with a draft if appropriate.", record: test-data/clients/c001-recently-delivered.yaml}
+  - {id: F-CR2, agent: crm, goal: "Suggest the next step, with a draft if appropriate.", record: test-data/clients/c003-after-note-replied.yaml}
+  - {id: F-CR3, agent: crm, goal: "Suggest the next step, with a draft if appropriate.", record: test-data/clients/c005-after-note-no-reply.yaml}

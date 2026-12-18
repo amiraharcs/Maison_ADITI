@@ -20,3 +20,8 @@ Style: answer in the brand's voice (see <voice>), but clarity comes first for in
 <voice>
 {voice}
 </voice>
+
+<lessons>
+Lessons from the owner's past corrections. Follow them; where one conflicts with general guidance above, the lesson wins.
+{lessons}
+</lessons>

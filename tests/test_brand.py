@@ -13,7 +13,7 @@ SCHEMA = BRANDS / "_template" / "knowledge.schema.json"
 def test_example_brand_loads():
     brand = load_brand(BRANDS / "example-brand")
     assert brand.config.id == "example-brand"
-    assert brand.record_count == 1
+    assert brand.record_count == 15
 
 
 def test_unknown_brand_gives_a_helpful_error():

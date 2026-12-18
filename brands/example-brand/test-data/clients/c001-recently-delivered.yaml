@@ -1,0 +1,11 @@
+client_id: C001
+name: Nadia Whitlow
+preferred_contact: email
+consent: [email]
+scent_history: ["the slow-poured candle"]
+sensitivities: []
+edition: "one slow-poured candle"
+interactions:
+  - {date: 2026-11-04, kind: enquiry, note: "Asked about a candle for a quiet reading corner."}
+  - {date: 2026-11-18, kind: delivery, note: "Delivered by hand."}
+notes: "Reads in the evenings. Mentioned a small flat with a window seat."

@@ -8,12 +8,9 @@ Standing rules for working in this repo.
 - After each issue, give a short summary of the concepts used.
 
 ## Git
+- NEVER run `git commit` or `git push`. Amir commits and pushes himself, week by week.
+- Don't write commit messages or prepare commits unless he asks.
 - Work on `main` only. No branches.
-- Commit as the owner:
-  - `user.name` = `amiraharcs`
-  - `user.email` = `237869811+amiraharcs@users.noreply.github.com`
-- No Claude co-author trailers and no "Generated with Claude" lines in commits.
-- Ask before every push.
 
 ## Confidentiality (the repo is PUBLIC)
 - Never commit `brands/maison-aditi/` (git-ignored and confidential), `.env`,

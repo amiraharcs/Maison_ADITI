@@ -1,0 +1,11 @@
+client_id: C005
+name: Maren Holt
+preferred_contact: email
+consent: [email]
+scent_history: ["the slow-poured candle"]
+sensitivities: ["asthma: unscented only"]
+edition: "one slow-poured candle"
+interactions:
+  - {date: 2026-10-01, kind: delivery, note: "Delivered."}
+  - {date: 2026-10-16, kind: after_note, note: "Email after-note, no reply."}
+notes: "Quiet, private. Bought the unscented version."
