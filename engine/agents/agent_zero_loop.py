@@ -23,6 +23,7 @@ from engine.agents.agent_zero import build_system_prompt
 from engine.agents.brand_check import BrandChecker, BrandCheckResult
 from engine.agents.specialists import CLIENT_FACING, SPECIALISTS, Agent, get_agents
 from engine.brand import Brand
+from engine.budget import LimitReached
 from engine.contracts import AgentName, PlanStep, Result, RoutePlan, Task
 from engine.llm import LLMProvider, Message, ToolCall, ToolResult, ToolSpec, Usage, add_usage
 from engine.prompts import load_template
@@ -135,6 +136,8 @@ class AgentZeroLoop:
         )
         try:
             result = self.agents[agent].run(task)
+        except LimitReached:  # a spending stop is not an agent failure: stop the whole loop
+            raise
         except Exception as exc:  # a failing agent becomes an error result, not a crash
             self._log(
                 "tool",

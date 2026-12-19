@@ -34,3 +34,5 @@ dist/
 logs/
 # Logs of a demo-tunnel run (scripts/demo-tunnel.sh)
 .demo/
+# Panel settings: spending limit, model choices, key metadata (never the keys)
+data/

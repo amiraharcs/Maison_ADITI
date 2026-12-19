@@ -5,6 +5,7 @@ be built and tested before every agent exists."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -50,21 +51,32 @@ class Agent(Protocol):
 
 
 def get_agents(
-    brand: Brand | None = None, provider: LLMProvider | None = None
+    brand: Brand | None = None,
+    provider: LLMProvider | None = None,
+    pick: Callable[[str], LLMProvider] | None = None,
 ) -> dict[AgentName, Agent]:
-    """Stubs for every agent, replaced by the real ones that exist when a model is given."""
+    """Stubs for every agent, replaced by the real ones that exist when a model is given.
+
+    pick(agent) -> provider: the model chosen for each agent in the panel (engine/models.py).
+    Without it every agent shares `provider`, as before."""
     agents: dict[AgentName, Agent] = {name: StubAgent(name) for name in SPECIALISTS}
     if brand is not None and provider is not None:
         # Imported here, not at the top: these modules import this one (a cycle otherwise).
+        from engine.agents.brand_check import BrandChecker
         from engine.agents.competitor import CompetitorAgent
         from engine.agents.content import ContentAgent
         from engine.agents.crm import CRMAgent
         from engine.agents.research import ResearchAgent
         from engine.agents.seo import SEOAgent
 
-        agents["content"] = ContentAgent(brand, provider)
-        agents["research"] = ResearchAgent(brand, provider)
-        agents["competitor"] = CompetitorAgent(brand, provider)
-        agents["crm"] = CRMAgent(brand, provider)
-        agents["seo"] = SEOAgent(brand, provider)
+        def use(name: str) -> LLMProvider:
+            return pick(name) if pick else provider  # type: ignore[return-value]
+
+        # The client-facing agents check their drafts with the brand check's own model.
+        checker = BrandChecker(brand, use("brand_check")) if pick else None
+        agents["content"] = ContentAgent(brand, use("content"), checker)
+        agents["research"] = ResearchAgent(brand, use("research"))
+        agents["competitor"] = CompetitorAgent(brand, use("competitor"))
+        agents["crm"] = CRMAgent(brand, use("crm"), checker)
+        agents["seo"] = SEOAgent(brand, use("seo"), checker)
     return agents

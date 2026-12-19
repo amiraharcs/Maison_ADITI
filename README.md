@@ -96,11 +96,11 @@ uv run engine web                       # http://127.0.0.1:8000, this computer o
 
 The API key stays on the server; the page only talks to the local backend. Use HTTPS (a reverse proxy) before exposing it beyond your own network.
 
-The same server also serves the **control panel** at http://127.0.0.1:8000/panel (overview, Ask Agent Zero, brand knowledge, reports, clients), backed by a JSON API under `/api` (list it at `/openapi.json`). The panel has no password yet, so keep it on `127.0.0.1`. `PROVIDER=fake` runs everything offline with placeholder answers.
+The same server also serves the **control panel** at http://127.0.0.1:8000/panel (overview, Ask Agent Zero, brand knowledge, reports, clients, API & billing), backed by a JSON API under `/api` (list it at `/openapi.json`). **API & billing** stores API keys in the macOS Keychain (checked with a free call first, never shown again; `.env` still works as the fallback), sets a monthly limit in US$ that stops every model call once reached (CLI included), picks the model for each agent, and shows usage history from the local log (with an optional cross-check against Anthropic's cost report, which needs an admin key). Panel settings live in `data/settings.json` (git-ignored). The panel has no password yet, so keep it on `127.0.0.1`. `PROVIDER=fake` runs everything offline with placeholder answers.
 
 ## Temporary demo link
 
-A public link to the control panel through a Cloudflare quick tunnel (`*.trycloudflare.com`). The link has **no login**, so the server runs with `DEMO_ONLY=true`: only the example brand is served (any other brand gets 403), knowledge is read-only, and it refuses to start on `PROVIDER=anthropic`, so it never spends paid credit. Use `PROVIDER=gemini` (free tier), `ollama` or `fake` in `.env`.
+A public link to the control panel through a Cloudflare quick tunnel (`*.trycloudflare.com`). The link has **no login**, so the server runs with `DEMO_ONLY=true`: only the example brand is served (any other brand gets 403), knowledge is read-only, and it refuses to start on `PROVIDER=anthropic` unless `DEMO_ACCESS_CODE` is set. With a code, every request that calls the model must send it (the panel asks once per tab), and model calls are capped per visitor per hour (`DEMO_MAX_REQUESTS_PER_VISITOR_HOUR`, default 15) and for everyone per day (`DEMO_MAX_REQUESTS_PER_DAY`, default 100). Otherwise use `PROVIDER=gemini` (free tier), `ollama` or `fake`.
 
 ```bash
 brew install cloudflared          # once
@@ -110,6 +110,34 @@ brew install cloudflared          # once
 The script prints the link (ending in `/panel`). Anyone with it can open it. Press **Ctrl+C** to stop: the tunnel and the server both stop, and the link no longer works. Logs go to `.demo/` (git-ignored). If it says `~/.cloudflared/config.yaml` exists, rename that file first: quick tunnels won't start with it.
 
 In the browser, check: the brand switcher lists only the example brand; Ask Agent Zero answers; adding `?brand=` with another brand to an `/api/` URL returns 403.
+
+The script gives the server its own copy of the public brands (`.demo/brands/`): with `DEMO_ONLY=true` the app refuses to start if any other brand folder is even present.
+
+## Always-live demo (Render)
+
+The same demo, always on, as a Docker web service on Render's free plan. It is described in `render.yaml` and built from the `Dockerfile`. The image can't contain private brand data: `.dockerignore` keeps every brand except `_template` and `example-brand` out of the build (`tests/test_docker_context.py` checks the rules).
+
+What protects the free Gemini key on a public link (`DEMO_ONLY=true`):
+- Everything that writes is refused (403): keys, the monthly limit, models, knowledge, report status. Visitors can only look and ask.
+- Per visitor (IP): 5 model requests a minute, 15 an hour, 30 a day. The IP comes from the first `X-Forwarded-For` hop, which a visitor can fake, so two limits don't depend on who is asking: 100 requests a day in total, and `DAILY_CALL_CAP` (150) model calls a day.
+- Messages up to 2,000 characters, answers up to `DEMO_MAX_TOKENS` (2,000).
+- CORS: only `ALLOWED_ORIGIN` may call the API from another website (unset: none).
+
+Try it locally first (needs Docker):
+
+```bash
+docker build -t agent-demo .
+docker run --rm -p 8000:8000 -e DEMO_ONLY=true -e LLM_PROVIDER=fake agent-demo
+# open http://127.0.0.1:8000/panel   (LLM_PROVIDER=fake: offline, no key)
+```
+
+Put it on Render (once):
+1. Push the repo to GitHub (the image only ever holds the public brands).
+2. In the Render dashboard: **New > Blueprint**, pick the repo. Render reads `render.yaml`.
+3. When asked, enter `GEMINI_API_KEY` (a free-tier key from Google AI Studio) and, if another site should call the API, `ALLOWED_ORIGIN` (e.g. `https://your-site.example`; leave it empty otherwise).
+4. Wait for the deploy, then open `https://<service>.onrender.com/panel`. `/health` should answer `{"ok": true, "demo": true}`.
+
+Good to know about the free plan: the service sleeps after about 15 minutes without visitors, so the first visit afterwards takes up to a minute. Its disk is temporary: the usage log, panel settings and the per-visitor counters reset on every restart or deploy (Gemini's own daily quota still applies). To take the demo down, suspend or delete the service in the dashboard.
 
 ## Development
 

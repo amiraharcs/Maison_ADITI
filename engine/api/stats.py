@@ -41,6 +41,22 @@ def brand_rows(log_file: Path, brand: str) -> list[dict]:
     return [r for r in read_rows(log_file) if r.get("brand") == brand]
 
 
+def account_rows(log_file: Path, demo_brands: list[str] | None = None) -> list[dict]:
+    """Every row (CLI calls included), or, on the demo link, only demo-brand rows: a demo
+    run from the owner's Mac must not show the owner's real spending to visitors."""
+    rows = read_rows(log_file)
+    if demo_brands is None:
+        return rows
+    return [r for r in rows if r.get("brand") in demo_brands]
+
+
+def request_count(rows: list[dict]) -> int:
+    """API rows share one id per request; a CLI row has none, so it counts as one."""
+    return len({r["request"] for r in rows if r.get("request")}) + sum(
+        1 for r in rows if not r.get("request")
+    )
+
+
 def this_month(rows: list[dict], now: datetime | None = None) -> list[dict]:
     month = (now or datetime.now(UTC)).strftime("%Y-%m")
     return [r for r in rows if str(r.get("time", "")).startswith(month)]

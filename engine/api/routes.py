@@ -45,11 +45,14 @@ from engine.api.schemas import (
     UsageSummary,
 )
 from engine.brand import Brand, BrandConfig, load_brand
+from engine.budget import LimitReached, status_for
 from engine.clients import ClientStore, YamlClientStore
 from engine.config import Settings
 from engine.contracts import Task
 from engine.costs import read_rows
 from engine.llm import LLMProvider, Usage
+from engine.models import ModelPicker, choice_for
+from engine.panel_settings import budget
 from engine.usage import log_usage
 
 PAID_ONLY = "Private brand data only runs on the paid Claude provider."
@@ -64,15 +67,6 @@ AGENT_ZERO_ROLE = (
 PANEL_AGENTS = ("agent_zero", "content", "research", "competitor", "seo", "crm")
 # Built and tested on fictional records only, until the owner settles the record format.
 PROVISIONAL = {"crm"}
-
-
-def active_model(settings: Settings) -> str:
-    """The model name the active provider uses, read from config."""
-    return {
-        "anthropic": settings.model,
-        "gemini": settings.gemini_model,
-        "ollama": settings.ollama_model,
-    }.get(settings.provider, "fake-model")
 
 
 @dataclass
@@ -124,6 +118,8 @@ def model_errors() -> Iterator[None]:
     """Model back-end problems become calm HTTP errors with the engine's own message."""
     try:
         yield
+    except LimitReached as exc:  # the monthly limit or the demo's daily cap (engine/budget.py)
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except NotImplementedError as exc:  # e.g. web search on Ollama
         raise HTTPException(status_code=501, detail=str(exc)) from exc
     except RuntimeError as exc:  # e.g. Gemini overloaded, a refusal, a missing key
@@ -139,18 +135,28 @@ def build_router(
     settings: Settings,
     provider: LLMProvider,
     client_store: Callable[[Path], ClientStore] = YamlClientStore,
+    make_provider: Callable[[Settings], LLMProvider] | None = None,
 ) -> APIRouter:
-    """client_store: how to open a brand's client records. Swap it to plug in another CRM."""
+    """client_store: how to open a brand's client records. Swap it to plug in another CRM.
+    make_provider: builds the provider for an agent's saved model (engine/models.py);
+    None means engine.llm.raw_provider. Tests pass a fake."""
     router = APIRouter(prefix="/api", tags=["panel"])
     brands = Brands(settings)
     log = settings.usage_log
 
+    def picker() -> ModelPicker:
+        """Read the saved models now, so a change in the panel applies to this request."""
+        return ModelPicker(
+            settings, provider, make=make_provider, daily_cap=getattr(provider, "daily_cap", None)
+        )
+
     def guard_private(brand_id: str) -> None:
-        """Call before anything sends brand data to a model. Both the configured provider and
-        the live one are checked, so neither a setting nor a swapped object can slip past."""
+        """Call before anything sends brand data to a model. The configured provider, the live
+        one and every agent's saved choice are checked, so no route can slip past: if any
+        agent could run on a free tier, private brand data stays home."""
         free = set(settings.free_providers)
-        on_free_tier = settings.provider in free or provider.name in free
-        if on_free_tier and not brands.is_demo(brand_id):
+        in_use = {settings.provider, provider.name} | picker().providers_in_use()
+        if in_use & free and not brands.is_demo(brand_id):
             raise HTTPException(status_code=403, detail=PAID_ONLY)
 
     def record(brand_id: str, calls: list[tuple[str, Usage]]) -> str:
@@ -180,7 +186,7 @@ def build_router(
                 AgentOut(
                     name=name,
                     role=AGENT_ZERO_ROLE if name == "agent_zero" else SPECIALISTS[name],
-                    model=active_model(settings),
+                    model=choice_for(settings, name).model,
                     status="provisional" if name in PROVISIONAL else "ready",
                     last_run=max((r["time"] for r in mine if "time" in r), default=None),
                     cost_month_usd=stats.month_cost(mine_month) if mine_month else None,
@@ -189,17 +195,30 @@ def build_router(
         return out
 
     @router.get("/usage/summary", response_model=UsageSummary)
-    def usage_summary(brand: str = Query(...)) -> UsageSummary:
-        brands.path(brand)
-        month = stats.this_month(stats.brand_rows(log, brand))
-        requests = len({r["request"] for r in month if r.get("request")}) or None
+    def usage_summary(brand: str | None = Query(None)) -> UsageSummary:
+        demo = settings.demo_brands if settings.demo_only else None
+        account = stats.this_month(stats.account_rows(log, demo))
+        if brand is not None:
+            brands.path(brand)
+            month = stats.this_month(stats.brand_rows(log, brand))
+            requests = len({r["request"] for r in month if r.get("request")}) or None
+        else:
+            month = account
+            requests = stats.request_count(month) or None
         spend = stats.month_cost(month) if month else None
+        limit = budget(settings)
+        percent, status = status_for(stats.month_cost(account) if account else 0.0, limit)
         return UsageSummary(
             month_spend_usd=spend,
-            budget_usd=settings.monthly_budget_usd,
+            budget_usd=limit.monthly_limit_usd,
             requests=requests,
-            brand_check_pass_rate=stats.pass_rate(settings.usage_dir, brand),
+            brand_check_pass_rate=stats.pass_rate(settings.usage_dir, brand) if brand else None,
             avg_cost_usd=round(spend / requests, 5) if spend is not None and requests else None,
+            limit_usd=limit.monthly_limit_usd,
+            warn_at_percent=limit.warn_at_percent,
+            hard_stop=limit.hard_stop,
+            percent_used=percent if account else None,
+            status=status,
         )
 
     @router.get("/activity", response_model=list[ActivityOut])
@@ -221,12 +240,14 @@ def build_router(
         brands.path(body.brand)  # 404 first: an unknown brand is not a safety question
         guard_private(body.brand)
         brand = brands.load(body.brand)
-        checker = BrandChecker(brand, provider)
+        pick = picker()
+        zero = pick("agent_zero")
+        checker = BrandChecker(brand, pick("brand_check"))
         orchestrator = Orchestrator(
-            answerer=AgentZero(brand, provider),
-            router=LLMRouter(brand, provider) if body.route == "auto" else FixedRouter(body.route),
+            answerer=AgentZero(brand, zero),
+            router=LLMRouter(brand, zero) if body.route == "auto" else FixedRouter(body.route),
             checker=checker,
-            agents=get_agents(brand, provider),
+            agents=get_agents(brand, provider, pick),
         )
         with model_errors():
             reply = orchestrator.handle(body.message)
@@ -245,7 +266,7 @@ def build_router(
         """The research agent proposes one entry from pasted notes. Nothing is saved."""
         path = brands.path(body.brand)
         guard_private(body.brand)
-        agent = ResearchAgent(brands.load(body.brand), provider)
+        agent = ResearchAgent(brands.load(body.brand), picker()("research"))
         with model_errors():
             draft = agent.ask_json(
                 knowledge.draft_prompt(body.text), knowledge.EntryDraft, max_tokens=1500
@@ -307,7 +328,9 @@ def build_router(
         brands.path(brand)
         guard_private(brand)
         client = find(brand, client_id)
-        agent = CRMAgent(brands.load(brand), provider)
+        pick = picker()
+        loaded = brands.load(brand)
+        agent = CRMAgent(loaded, pick("crm"), BrandChecker(loaded, pick("brand_check")))
         context: dict[str, Any] = {"client_record": client}
         if body.today:
             context["today"] = body.today

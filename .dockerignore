@@ -1,14 +1,31 @@
-# Keep secrets, private brand data and local clutter out of the build context.
-.env
-.env.*
-!.env.example
+# What Docker may see when building. Anything listed here never reaches the build, so no
+# Dockerfile line can copy it by mistake. tests/test_docker_context.py checks these rules.
+# Later lines win; "!" lets something back in.
+
+# Every brand except the public template and the fictional example brand.
 brands/*
-!brands/_template/
-!brands/example-brand/
+!brands/_template
+!brands/example-brand
+# Generated reports, for every brand (the example one included).
+**/reports/
+
+# Secrets and local state.
+.env*
+data/
 logs/
-.venv/
+.demo/
+
+# Git, environments and caches.
+.git
+.github
+.venv
 **/__pycache__/
 .pytest_cache/
 .ruff_cache/
+tests/
+docs/
+scripts/
 *.pdf
-.git/
+.DS_Store
+.vscode/
+.idea/

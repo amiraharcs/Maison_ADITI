@@ -43,7 +43,7 @@ function fill(el, ...children) {
 // ---------- formatting ----------
 const AGENT_LABELS = {
   agent_zero: "Agent Zero", content: "Content", research: "Research",
-  competitor: "Competitor", seo: "SEO", crm: "CRM",
+  competitor: "Competitor", seo: "SEO", crm: "CRM", brand_check: "Brand check",
 };
 const label = (name) => AGENT_LABELS[name] || name;
 
@@ -91,14 +91,23 @@ function errorText(data, status) {
   return status ? "Something went wrong (" + status + "). Please try again." : "The server can't be reached.";
 }
 
-async function api(path, { method = "GET", body, query, quiet = false } = {}) {
+// A paid demo asks for an access code on requests that call the model. It is kept for
+// this tab only (sessionStorage) and sent as a header, never in the URL.
+const CODE_KEY = "demo-access-code";
+const CODE_NEEDED = "Demo mode: this needs the demo access code";
+
+async function api(path, opts = {}, retried = false) {
+  const { method = "GET", body, query, quiet = false } = opts;
   const url = new URL(path, location.origin);
   for (const [k, v] of Object.entries(query || {})) url.searchParams.set(k, v);
+  const headers = body === undefined ? {} : { "Content-Type": "application/json" };
+  const code = sessionStorage.getItem(CODE_KEY);
+  if (code) headers["X-Access-Code"] = code;
   let response;
   try {
     response = await fetch(url, {
       method,
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
     });
@@ -109,6 +118,13 @@ async function api(path, { method = "GET", body, query, quiet = false } = {}) {
   }
   let data = null;
   try { data = await response.json(); } catch { /* an empty or non-JSON body */ }
+  if (response.status === 401 && data && data.detail === CODE_NEEDED && !retried) {
+    const entered = window.prompt(code ? "That code didn't work. Demo access code:" : "Demo access code:");
+    if (entered) {
+      sessionStorage.setItem(CODE_KEY, entered.trim());
+      return api(path, opts, true);
+    }
+  }
   if (!response.ok) {
     const msg = errorText(data, response.status);
     if (!quiet) toast(msg);
@@ -177,7 +193,7 @@ $("brand").addEventListener("change", (e) => {
 });
 
 // ---------- routing ----------
-const SCREENS = ["overview", "ask", "knowledge", "reports", "clients"];
+const SCREENS = ["overview", "ask", "knowledge", "reports", "clients", "billing"];
 
 function parseHash() {
   const [path, search] = location.hash.replace(/^#\/?/, "").split("?");
@@ -198,7 +214,7 @@ function route() {
     else link.removeAttribute("aria-current");
   }
   loadSpend();
-  ({ overview: showOverview, ask: showAsk, knowledge: showKnowledge, reports: showReports, clients: showClients })[current](params);
+  ({ overview: showOverview, ask: showAsk, knowledge: showKnowledge, reports: showReports, clients: showClients, billing: showBilling })[current](params);
 }
 
 window.addEventListener("hashchange", route);
@@ -676,6 +692,332 @@ function drawClient() {
             () => toast("Draft copied.", "info"), () => toast("Couldn't copy: select the text instead.")),
         }, "Copy draft"))),
     h("p", { class: "small muted" }, "The agent drafts, a person sends. Nothing leaves the panel on its own."));
+}
+
+// ---------- API & billing ----------
+// Account-wide: one set of keys, one monthly limit and one bill for every brand. On the
+// demo link the SERVER refuses every change (403). The page hides the controls there only
+// so it doesn't offer what would be refused: hiding a button is not a security boundary.
+const KEY_LABELS = {
+  anthropic: ["Anthropic (Claude)", "Runs the agents on Claude."],
+  anthropic_admin: ["Anthropic admin key", "Optional: lets the panel read the organization's cost report."],
+  gemini: ["Google Gemini", "The free tier: sample data only, never a private brand."],
+};
+const KEY_HINTS = { anthropic: "sk-ant-api03-…", anthropic_admin: "sk-ant-admin01-…", gemini: "AIza…" };
+const billing = { info: null, keys: [], editing: null, groupBy: "agent", days: null, grouped: null };
+const onBilling = () => parseHash().screen === "billing";
+const demoNote = () => h("p", { class: "note" }, "Disabled on the demo link.");
+const usd = (n) => "$" + Number(n).toFixed(2);
+const count = (n) => Number(n).toLocaleString("en-GB");
+
+// SVG elements need their namespace; like h(), strings become text nodes only.
+const SVG = "http://www.w3.org/2000/svg";
+function s(tag, attrs, ...children) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v));
+  for (const c of children.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+async function showBilling() {
+  const gen = state.gen;
+  let info, keys, summary, budget, models, days, grouped;
+  try {
+    [info, keys, summary, budget, models, days, grouped] = await Promise.all([
+      api("/api/settings/info"),
+      api("/api/settings/keys"),
+      api("/api/usage/summary"), // no brand: the whole account
+      api("/api/settings/budget"),
+      api("/api/settings/models"),
+      api("/api/usage/history", { query: { days: 30, group_by: "day" } }),
+      api("/api/usage/history", { query: { days: 30, group_by: billing.groupBy } }),
+    ]);
+  } catch { return; }
+  if (stale(gen)) return;
+  Object.assign(billing, { info, keys, days, grouped });
+  drawKeys();
+  drawMonth(summary);
+  drawLimit(budget);
+  drawModels(models);
+  drawHistory();
+  drawProvider();
+  drawPayments();
+}
+
+async function refreshKeys() {
+  try { billing.keys = await api("/api/settings/keys", { quiet: true }); } catch { /* keep the old list */ }
+  if (onBilling()) { drawKeys(); drawProvider(); }
+}
+
+// 1. API keys
+function drawKeys() {
+  const { info, keys } = billing;
+  const intro = info.demo_only
+    ? "Keys are set by the owner of this server."
+    : info.keychain
+      ? "Keys are stored in this Mac's Keychain and never shown again."
+      : "There's no Keychain on this machine (a server or container): keys come from environment variables.";
+  fill($("keys-card"),
+    h("div", { class: "stack-4" }, h("h2", { class: "h2", id: "keys-title" }, "API keys"), h("p", { class: "small muted" }, intro)),
+    info.demo_only && demoNote(),
+    h("div", {}, keys.map(keyRow)));
+}
+
+function keyRow(k) {
+  const [name, what] = KEY_LABELS[k.provider] || [k.provider, ""];
+  const editing = billing.editing === k.provider;
+  const source = k.source === "keychain" ? "Keychain" : k.source === "env" ? "From .env (environment)" : null;
+  const dot = "status-dot" + (k.is_set ? (k.last_check_ok === false ? " bad" : " on") : "");
+  const canEdit = !billing.info.demo_only;
+  return h("div", { class: "key-row" },
+    h("div", { class: "key-name" },
+      h("span", { class: dot, "aria-hidden": "true" }),
+      h("div", {}, h("div", {}, name), h("div", { class: "small muted key-what" }, what))),
+    h("div", { class: "key-meta" },
+      k.masked ? h("code", {}, k.masked) : h("span", {}, k.is_set ? "Set" : "Not set"),
+      source && h("span", {}, source),
+      k.added_at && h("span", {}, "Added " + day(k.added_at)),
+      k.last_check_ok && h("span", { class: "ok" }, "Checked")),
+    canEdit && h("div", { class: "row-wrap" },
+      h("button", {
+        class: "btn btn-line btn-sm", type: "button",
+        onclick: () => { billing.editing = editing ? null : k.provider; drawKeys(); },
+      }, editing ? "Cancel" : k.is_set ? "Replace" : "Add"),
+      k.source === "keychain" && h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => removeKey(k.provider, name) }, "Remove")),
+    canEdit && editing && keyForm(k.provider));
+}
+
+function keyForm(provider) {
+  // type=password: not shown on screen, not offered for autofill. The value is read once,
+  // the field is cleared at once, and the key is sent once over this same-origin request.
+  const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: KEY_HINTS[provider], "aria-label": "API key" });
+  const save = h("button", { class: "btn btn-primary btn-sm", type: "submit" }, "Check and save");
+  const form = h("form", {
+    class: "key-form",
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const key = input.value.trim();
+      input.value = "";
+      if (!key) return;
+      save.disabled = true;
+      save.textContent = "Checking…";
+      try {
+        await api("/api/settings/keys", { method: "POST", body: { provider, key } });
+        billing.editing = null;
+        toast("Key checked and saved.", "info");
+      } catch { /* the server's reason is in the toast; nothing was saved */ }
+      await refreshKeys();
+    },
+  }, input, save);
+  setTimeout(() => input.focus(), 0);
+  return form;
+}
+
+async function removeKey(provider, name) {
+  if (!window.confirm("Remove the " + name + " from the Keychain?")) return;
+  try {
+    await api("/api/settings/keys/" + encodeURIComponent(provider), { method: "DELETE" });
+    toast("Removed from the Keychain.", "info");
+  } catch { return; }
+  await refreshKeys();
+}
+
+// 2. This month
+const STATUS_TEXT = { ok: "Within the limit", warning: "Getting close", stopped: "Stopped: limit reached" };
+function drawMonth(summary) {
+  const pct = summary.percent_used ?? 0;
+  const over = pct >= 100;
+  const badge = summary.status === "stopped" ? "stopped" : summary.status === "warning" ? "warn" : "ready";
+  const text = summary.status === "warning" && over ? "Over the limit (hard stop off)" : STATUS_TEXT[summary.status];
+  const fillBar = h("div", { class: "bar-fill " + summary.status });
+  fillBar.style.width = Math.min(100, pct) + "%"; // CSSOM, allowed by the CSP
+  fill($("month-card"),
+    h("div", { class: "between" }, h("h2", { class: "h2" }, "This month"), h("span", { class: "badge badge-" + badge }, text)),
+    h("div", {}, h("span", { class: "big-number" }, money(summary.month_spend_usd ?? 0)),
+      h("span", { class: "muted" }, " of " + usd(summary.limit_usd))),
+    h("div", { class: "bar tall", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(pct), "aria-label": "Share of the monthly limit used" }, fillBar),
+    h("dl", { class: "stats" },
+      h("div", {}, h("dt", {}, "Used"), h("dd", {}, summary.percent_used === null ? "—" : pct + "%")),
+      h("div", {}, h("dt", {}, "Requests"), h("dd", {}, summary.requests ?? "—")),
+      h("div", {}, h("dt", {}, "Average per request"), h("dd", {}, money(summary.avg_cost_usd)))),
+    h("p", { class: "small muted" },
+      summary.month_spend_usd === null ? "Nothing logged this month yet." :
+        "From this engine's usage log, recalculated with today's prices. Warning at " + summary.warn_at_percent + "%."));
+}
+
+// 3. Monthly limit
+function drawLimit(budget) {
+  const locked = billing.info.demo_only;
+  const limit = h("input", { type: "number", min: "0.01", step: "0.01", value: budget.monthly_limit_usd, disabled: locked, required: true, id: "limit-usd" });
+  const warn = h("input", { type: "number", min: "1", max: "100", step: "1", value: budget.warn_at_percent, disabled: locked, required: true, id: "limit-warn" });
+  const stop = h("input", { type: "checkbox", role: "switch", disabled: locked, id: "limit-stop" });
+  stop.checked = budget.hard_stop;
+  const save = h("button", { class: "btn btn-primary btn-sm", type: "submit", disabled: locked }, "Save");
+  fill($("limit-card"),
+    h("h2", { class: "h2" }, "Monthly limit"),
+    h("form", {
+      class: "stack-12",
+      onsubmit: async (e) => {
+        e.preventDefault();
+        save.disabled = true;
+        try {
+          const body = { monthly_limit_usd: Number(limit.value), warn_at_percent: Number(warn.value), hard_stop: stop.checked };
+          drawLimit(await api("/api/settings/budget", { method: "PUT", body }));
+          toast("Monthly limit saved. It applies from the next model call.", "info");
+          const summary = await api("/api/usage/summary", { quiet: true });
+          if (onBilling()) drawMonth(summary);
+          loadSpend();
+        } catch { save.disabled = false; }
+      },
+    },
+      h("div", { class: "form-grid" },
+        h("label", { class: "field", for: "limit-usd" }, "Limit per month (US$)", limit),
+        h("label", { class: "field", for: "limit-warn" }, "Warn at (%)", warn)),
+      h("label", { class: "switch", for: "limit-stop" }, stop,
+        h("span", {}, h("strong", {}, "Hard stop"), " · refuse model calls once the limit is reached. Off: warn only.")),
+      h("div", { class: "row-wrap" }, save)),
+    locked ? demoNote() : h("p", { class: "small muted" },
+      "In US dollars, the usage log's own currency (no exchange rate to drift)." +
+        (budget.saved ? "" : " Nothing saved yet: this is MONTHLY_BUDGET_USD from .env.")));
+}
+
+// 4. Models
+const optionKey = (o) => o.provider + "|" + o.model;
+const priceText = (o) => (o.free ? "Free" : usd(o.input_per_mtok_usd) + " in · " + usd(o.output_per_mtok_usd) + " out");
+
+function drawModels(models) {
+  const locked = billing.info.demo_only;
+  const rows = models.map((m) => {
+    const current = m.options.find((o) => o.provider === m.provider && o.model === m.model);
+    const select = h("select", {
+      disabled: locked, "aria-label": "Model for " + label(m.agent),
+      onchange: async (e) => {
+        const [provider, model] = e.target.value.split("|");
+        e.target.disabled = true;
+        try {
+          await api("/api/settings/models", { method: "PUT", body: { agent: m.agent, provider, model } });
+          toast(label(m.agent) + " now uses " + model + ".", "info");
+        } catch { /* toast shown */ }
+        try { drawModels(await api("/api/settings/models", { quiet: true })); } catch { /* keep */ }
+      },
+    }, current ? null : h("option", { value: "" }, m.provider + " · " + m.model),
+      m.options.map((o) => h("option", { value: optionKey(o) }, o.provider + " · " + o.model)));
+    select.value = current ? optionKey(current) : "";
+    return h("tr", {},
+      h("td", {}, h("strong", {}, label(m.agent)), m.saved ? null : h("div", { class: "small muted" }, "Default from .env")),
+      h("td", {}, select),
+      h("td", {}, current ? priceText(current) : "—"),
+      h("td", {}, current && current.free && h("span", { class: "badge badge-free" }, "free")));
+  });
+  fill($("models-card"),
+    h("div", { class: "card-pad stack-10" },
+      h("div", { class: "stack-4" }, h("h2", { class: "h2" }, "Models"),
+        h("p", { class: "small muted" }, "The model each agent runs on. Prices are per million tokens and estimated, from the engine's price table: check the provider's pricing page before relying on them.")),
+      locked && demoNote(),
+      billing.info.offline && h("p", { class: "note" }, "PROVIDER=fake: every agent runs offline for now. Choices are saved and apply once PROVIDER is a real provider.")),
+    h("table", { class: "table models-table" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Agent"), h("th", {}, "Model"), h("th", {}, "Price per million tokens (estimated)"), h("th", {}, ""))),
+      h("tbody", {}, rows)));
+}
+
+// 5. Usage history
+function chart(days) {
+  // Spend per day; when every call was free, requests per day instead (a chart of zeros says nothing).
+  const byCost = days.total.cost_usd > 0;
+  const values = days.rows.map((r) => (byCost ? r.cost_usd : r.requests));
+  const max = Math.max(...values, 0) || 1;
+  const W = 720, H = 180, left = 44, bottom = 22, top = 10;
+  const step = (W - left) / values.length;
+  const bars = days.rows.map((r, i) => {
+    const v = values[i];
+    const height = v ? Math.max(2, ((H - top - bottom) * v) / max) : 2;
+    const tip = day(r.key) + ": " + money(r.cost_usd) + " · " + r.requests + " request" + (r.requests === 1 ? "" : "s");
+    return s("rect", {
+      class: v ? "bar-day" : "bar-empty", x: (left + i * step + 1).toFixed(1), y: (H - bottom - height).toFixed(1),
+      width: Math.max(1, step - 2).toFixed(1), height: height.toFixed(1), rx: 2,
+    }, s("title", {}, tip));
+  });
+  const peak = byCost ? money(max) : max + " req";
+  return s("svg", { class: "chart", viewBox: "0 0 " + W + " " + H, role: "img",
+    "aria-label": (byCost ? "Spend" : "Requests") + " per day over the last " + days.days + " days. Total " + money(days.total.cost_usd) + "." },
+    s("line", { class: "axis", x1: left, y1: H - bottom, x2: W, y2: H - bottom }),
+    s("text", { x: 0, y: top + 8 }, peak),
+    s("text", { x: 0, y: H - bottom }, byCost ? "$0" : "0"),
+    s("text", { x: left, y: H - 4 }, day(days.rows[0].key)),
+    s("text", { x: W, y: H - 4, "text-anchor": "end" }, day(days.rows[days.rows.length - 1].key)),
+    s("g", { class: "chart-bars" }, bars));
+}
+
+function drawHistory() {
+  const { days, grouped, groupBy } = billing;
+  const switchTo = async (to) => {
+    if (to === billing.groupBy) return;
+    billing.groupBy = to;
+    try { billing.grouped = await api("/api/usage/history", { query: { days: 30, group_by: to } }); } catch { return; }
+    if (onBilling()) drawHistory();
+  };
+  const name = (key) => (groupBy === "agent" ? label(key) : key);
+  fill($("history-card"),
+    h("div", { class: "between" },
+      h("div", { class: "stack-4" }, h("h2", { class: "h2" }, "Usage history"),
+        h("p", { class: "small muted" }, "Last 30 days, from this engine's usage log. " + count(days.total.requests) + " requests, " + money(days.total.cost_usd) + ".")),
+      h("a", { class: "btn btn-line btn-sm", href: "/api/usage/history.csv?days=30&group_by=" + groupBy, download: "" }, "Download CSV")),
+    days.total.requests ? chart(days) : h("p", { class: "empty" }, "Nothing logged in the last 30 days."),
+    h("div", { class: "toggle", role: "group", "aria-label": "Group the table" },
+      ["agent", "model"].map((g) => h("button", { type: "button", "aria-pressed": String(groupBy === g), onclick: () => switchTo(g) }, "By " + g))),
+    h("div", { class: "table-wrap" },
+      h("table", { class: "table" },
+        h("thead", {}, h("tr", {}, h("th", {}, groupBy === "agent" ? "Agent" : "Model"), h("th", { class: "num" }, "Requests"),
+          h("th", { class: "num" }, "Input tokens"), h("th", { class: "num" }, "Output tokens"), h("th", { class: "num" }, "Cost"))),
+        h("tbody", {},
+          grouped.rows.length
+            ? grouped.rows.map((r) => h("tr", {}, h("td", {}, name(r.key)), h("td", { class: "num" }, count(r.requests)),
+                h("td", { class: "num" }, count(r.input_tokens)), h("td", { class: "num" }, count(r.output_tokens)), h("td", { class: "num" }, money(r.cost_usd))))
+            : h("tr", {}, h("td", { colspan: 5, class: "muted" }, "No calls in this period."))))));
+}
+
+// 6. Provider check (only with an Anthropic admin key)
+async function drawProvider() {
+  const card = $("provider-card");
+  const admin = billing.keys.find((k) => k.provider === "anthropic_admin");
+  card.hidden = billing.info.demo_only || !(admin && admin.is_set);
+  if (card.hidden) return;
+  fill(card, h("h2", { class: "h2" }, "Provider check"), h("p", { class: "small muted" }, "Reading Anthropic's cost report…"));
+  let check;
+  try { check = await api("/api/usage/provider", { quiet: true }); } catch (e) { check = { available: false, reason: e.message, note: "" }; }
+  if (!onBilling()) return;
+  const shown = (check.days || []).filter((d) => d.provider_cost_usd || d.our_log_usd);
+  const diff = check.difference_percent;
+  fill(card,
+    h("div", { class: "between" }, h("h2", { class: "h2" }, "Provider check"),
+      check.available && h("span", { class: "badge badge-" + (diff !== null && Math.abs(diff) > 10 ? "warn" : "ready") },
+        diff === null ? "No Anthropic spend yet" : "Difference " + diff + "%")),
+    check.note && h("p", { class: "small muted" }, check.note),
+    !check.available
+      ? h("p", { class: "note" }, check.reason || "Not available.")
+      : h("div", { class: "table-wrap" },
+          h("table", { class: "table" },
+            h("thead", {}, h("tr", {}, h("th", {}, "Day (UTC)"), h("th", { class: "num" }, "Anthropic report"), h("th", { class: "num" }, "Our log (Claude)"))),
+            h("tbody", {},
+              shown.length
+                ? shown.map((d) => h("tr", {}, h("td", {}, day(d.date)), h("td", { class: "num" }, money(d.provider_cost_usd)), h("td", { class: "num" }, money(d.our_log_usd))))
+                : h("tr", {}, h("td", { colspan: 3, class: "muted" }, "No Claude spend this month on either side."))),
+            h("tfoot", {}, h("tr", {}, h("th", {}, "Month to date"), h("th", { class: "num" }, money(check.provider_total_usd)), h("th", { class: "num" }, money(check.our_total_usd)))))),
+    check.available && h("p", { class: "small muted" }, "Days with no spend on either side are left out."));
+}
+
+// 7. Payments and invoices
+function drawPayments() {
+  const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, text);
+  fill($("payments-card"),
+    h("h2", { class: "h2" }, "Payments and invoices"),
+    h("p", {}, "Providers don't share payments, invoices or your credit balance through the API, so the panel can't show them. They are on each provider's own billing pages:"),
+    h("ul", { class: "recs" },
+      h("li", {}, link("https://platform.claude.com/spending/cost", "Claude Console: cost"), h("span", { class: "small muted" }, " · invoices and credits are under Billing there")),
+      h("li", {}, link("https://aistudio.google.com/usage", "Google AI Studio: usage"), h("span", { class: "small muted" }, " · paid Gemini use is billed in Google Cloud Billing"))));
 }
 
 // ---------- start ----------

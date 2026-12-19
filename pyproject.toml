@@ -8,6 +8,7 @@ dependencies = [
     "anthropic>=0.40",
     "fastapi>=0.115",
     "jsonschema>=4.23",
+    "keyring>=25.7.0",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "pyyaml>=6.0",
@@ -41,5 +42,10 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Tests that need a local Ollama model are opt-in: `uv run pytest -m ollama`.
-markers = ["ollama: needs a running Ollama server with a model pulled (opt-in)"]
-addopts = "-m 'not ollama'"
+# Building the Docker image is opt-in too: `uv run pytest -m docker` (it pulls base images
+# and takes minutes, so it must not slow down or hang the everyday test run).
+markers = [
+    "ollama: needs a running Ollama server with a model pulled (opt-in)",
+    "docker: builds the Docker image; needs Docker and network access (opt-in)",
+]
+addopts = "-m 'not ollama and not docker'"

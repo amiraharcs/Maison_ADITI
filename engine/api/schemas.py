@@ -34,11 +34,19 @@ class AgentOut(BaseModel):
 
 
 class UsageSummary(BaseModel):
+    """With ?brand=: that brand's numbers. Without: the whole account (the billing tab).
+    The limit fields are always account-wide: one monthly limit covers every brand."""
+
     month_spend_usd: float | None
-    budget_usd: float
+    budget_usd: float  # the monthly limit (same as limit_usd; kept for the Overview)
     requests: int | None
     brand_check_pass_rate: float | None  # 0..1
     avg_cost_usd: float | None
+    limit_usd: float
+    warn_at_percent: int
+    hard_stop: bool
+    percent_used: float | None  # of the limit, by the whole account's spend
+    status: Literal["ok", "warning", "stopped"]
 
 
 class ActivityOut(BaseModel):

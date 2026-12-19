@@ -42,7 +42,7 @@ def test_the_panel_never_writes_html_from_data():
 
 def test_offline_provider_fills_any_schema():
     provider = get_provider(_settings(provider="fake"))
-    assert isinstance(provider, OfflineProvider)
+    assert isinstance(provider.inner, OfflineProvider)  # inside the BudgetGuard
     plan = provider.complete_json("system", [{"role": "user", "content": "hi"}], RoutePlan)
     assert plan.parsed.kind == "answer"  # the first Literal choice: Agent Zero answers
     assert len(plan.parsed.steps) == 1  # a list of models gets one placeholder item

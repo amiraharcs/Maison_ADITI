@@ -128,6 +128,13 @@ class LLMProvider(Protocol):
         ...
 
 
+def api_key(settings: Settings, provider: str) -> str | None:
+    """Every provider reads its key here: the Keychain first, then .env (engine/secrets.py)."""
+    from engine.secrets import KeyStore  # imported late: secrets imports config, not llm
+
+    return KeyStore(settings).get(provider)  # type: ignore[arg-type]
+
+
 def web_search_tool_type(model: str) -> str:
     """Haiku runs the basic web search tool; bigger current models get the newer version,
     which filters results with code before they reach the context (fewer tokens)."""
@@ -140,9 +147,13 @@ class AnthropicProvider:
     def __init__(self, settings: Settings):
         import anthropic
 
-        if settings.anthropic_api_key is None:
-            raise RuntimeError("PROVIDER=anthropic needs ANTHROPIC_API_KEY in .env")
-        self.client = anthropic.Anthropic(api_key=settings.anthropic_api_key.get_secret_value())
+        key = api_key(settings, "anthropic")
+        if key is None:
+            raise RuntimeError(
+                "PROVIDER=anthropic needs a key: add it in the panel (API & billing) or set "
+                "ANTHROPIC_API_KEY in .env"
+            )
+        self.client = anthropic.Anthropic(api_key=key)
         self.model = settings.model
         self.effort = settings.effort
 
@@ -486,11 +497,15 @@ class GeminiProvider:
     def __init__(self, settings: Settings, retries: int = 4, backoff: float = 2.0):
         import httpx2
 
-        if settings.google_api_key is None:
-            raise RuntimeError("PROVIDER=gemini needs GOOGLE_API_KEY in .env")
+        key = api_key(settings, "gemini")
+        if key is None:
+            raise RuntimeError(
+                "PROVIDER=gemini needs a key: add it in the panel (API & billing) or set "
+                "GOOGLE_API_KEY in .env"
+            )
         self.http = httpx2.Client(
             base_url=GEMINI_URL,
-            headers={"x-goog-api-key": settings.google_api_key.get_secret_value()},
+            headers={"x-goog-api-key": key},
             timeout=180,
         )
         self.model = settings.gemini_model
@@ -831,6 +846,15 @@ class OfflineProvider(FakeProvider):
 
 
 def get_provider(settings: Settings) -> LLMProvider:
+    """The configured provider, wrapped in the BudgetGuard (engine/budget.py): the monthly
+    limit is checked before every call, wherever the call comes from."""
+    from engine.budget import guarded  # budget -> panel settings -> config: no cycle
+
+    return guarded(raw_provider(settings), settings)  # type: ignore[return-value]
+
+
+def raw_provider(settings: Settings) -> LLMProvider:
+    """The back end itself, without the guard. Use get_provider() unless you are testing."""
     if settings.provider == "anthropic":
         return AnthropicProvider(settings)
     if settings.provider == "ollama":

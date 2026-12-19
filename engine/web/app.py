@@ -24,23 +24,34 @@ import hmac
 import logging
 import secrets
 import sys
+import time
 from pathlib import Path
 from typing import Literal
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from engine.agents.agent_zero_loop import AgentZeroLoop
 from engine.agents.brand_check import BrandChecker
 from engine.agents.specialists import get_agents
-from engine.api.demo import DemoOnlyMiddleware, check_demo_settings, startup_message
+from engine.api.billing import build_billing_router
+from engine.api.demo import (
+    DemoOnlyMiddleware,
+    RateLimiter,
+    check_brand_folders,
+    check_demo_settings,
+    startup_message,
+)
 from engine.api.routes import build_router
 from engine.brand import Brand, load_brand
+from engine.budget import DailyCap, LimitReached, guarded
 from engine.config import Settings, get_settings
 from engine.lessons import AGENTS, learn, store_for
 from engine.llm import LLMProvider, Usage, get_provider
+from engine.models import ModelPicker
 from engine.usage import cost_usd, log_usage
 
 STATIC = Path(__file__).parent / "static"
@@ -86,41 +97,96 @@ def create_app(
     usage_log: Path | None = None,
     runs_dir: Path | None = None,
     settings: Settings | None = None,
+    key_store=None,
+    http=None,
+    make_provider=None,
+    clock=None,
 ) -> FastAPI:
     """Build the app. Everything it needs is passed in, so tests can use a FakeProvider.
 
     settings: when given, the control panel's JSON API (engine/api) is mounted at /api too.
+    key_store, http: for the API & billing tab (engine/api/billing.py); tests pass an
+    in-memory Keychain and a mocked HTTP client. None means the real ones.
+    clock: for the demo limits (a function returning seconds); tests pass a fake one.
     """
     if not password:
         raise ValueError("Set WEB_PASSWORD in .env before starting the web page.")
     if settings is not None and settings.demo_only:
         check_demo_settings(settings)  # raises on the paid provider: never start like that
     expected = session_token(password)
+    if settings is not None:
+        # Every call this app makes goes through the BudgetGuard, even with a provider
+        # handed in by a test (a provider from get_provider() is already wrapped).
+        # On the demo link, one DailyCap for the whole app counts every model call, by
+        # every agent and visitor (engine/budget.py).
+        cap = (
+            DailyCap(settings.daily_call_cap, clock=clock or time.time)
+            if settings.demo_only
+            else None
+        )
+        provider = guarded(provider, settings, daily_cap=cap)
     app = FastAPI(
         title=f"Agent Zero for {brand.config.display_name}", docs_url=None, redoc_url=None
     )
+
+    @app.exception_handler(LimitReached)
+    async def limit_reached(_request, exc: LimitReached) -> JSONResponse:
+        # 429 Too Many Requests: the standard "not now" (the original chat page gets it too).
+        return JSONResponse(status_code=429, content={"detail": str(exc)})
+
     if settings is not None and settings.demo_only:
         app.add_middleware(
             DemoOnlyMiddleware,
             demo_brands=settings.demo_brands,
             brands_dir=settings.brands_dir,
             legacy_brand=brand.config.id,
+            access_code=(
+                settings.demo_access_code.get_secret_value() if settings.demo_access_code else ""
+            ),
+            limiter=RateLimiter(
+                settings.demo_max_requests_per_visitor_hour,
+                settings.demo_max_requests_per_day,
+                clock=clock or time.time,
+                per_visitor_minute=settings.demo_max_requests_per_visitor_minute,
+                per_visitor_day=settings.demo_max_requests_per_visitor_day,
+            ),
+            max_chars=settings.demo_max_message_chars,
         )
         logging.getLogger("uvicorn.error").warning(startup_message(settings))
+    if settings is not None and settings.allowed_origin:
+        # Added last, so it is the outermost layer: even a 403 or 429 from the demo checks
+        # carries the CORS headers, and the other site's page can show the reason.
+        # Without ALLOWED_ORIGIN there is no CORS at all: browsers then allow same-origin only.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=[settings.allowed_origin.rstrip("/")],
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type", "X-Access-Code"],
+        )
 
     @app.get("/health", include_in_schema=False)
     def health() -> dict:
-        return {"ok": True}  # the demo start script waits for this
+        # The demo start script and Render's health check wait for this. It never loads a
+        # brand or calls a model, so it is cheap and can't spend anything.
+        return {"ok": True, "demo": bool(settings and settings.demo_only)}
 
-    checker = BrandChecker(brand, provider)
+    def picker():
+        """Each agent's saved model (engine/models.py), read when the agents are built."""
+        if settings is None:
+            return None
+        return ModelPicker(settings, provider, make=make_provider)
+
+    pick = picker()
+    checker = BrandChecker(brand, pick("brand_check") if pick else provider)
 
     def build_loop() -> AgentZeroLoop:
-        # Prompts (lessons included) are built when agents are created.
+        # Prompts (lessons included) and model choices are read when agents are created.
+        pick = picker()
         return AgentZeroLoop(
             brand,
-            provider,
-            agents=get_agents(brand, provider),
-            checker=checker,
+            pick("agent_zero") if pick else provider,
+            agents=get_agents(brand, provider, pick),
+            checker=BrandChecker(brand, pick("brand_check")) if pick else checker,
             trace_dir=runs_dir,
         )
 
@@ -137,7 +203,8 @@ def create_app(
         return round(sum(cost_usd(u) for u in usages), 5)
 
     if settings is not None:
-        app.include_router(build_router(settings, provider))
+        app.include_router(build_router(settings, provider, make_provider=make_provider))
+        app.include_router(build_billing_router(settings, key_store=key_store, http=http))
 
         # The control panel: static files, no build step. /panel -> /panel/ so the page's
         # relative links (panel.css, panel.js) resolve inside /panel/.
@@ -248,6 +315,7 @@ def app_from_env() -> FastAPI:
         settings = get_settings()
         if settings.demo_only:
             check_demo_settings(settings)
+            check_brand_folders(settings)
             if settings.brand not in settings.demo_brands:
                 settings = settings.model_copy(update={"brand": settings.demo_brands[0]})
         password = settings.web_password.get_secret_value() if settings.web_password else ""

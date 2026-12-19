@@ -55,6 +55,7 @@ from engine.costs import format_report, read_rows, since_days, summarise
 from engine.evals import run_content_eval, run_qa, run_router_eval
 from engine.lessons import AGENTS, learn, store_for
 from engine.llm import FakeProvider, LLMProvider, Usage, get_provider
+from engine.models import ModelPicker
 from engine.usage import cost_usd, describe, log_usage
 from engine.validate import validate_knowledge
 
@@ -66,9 +67,12 @@ def _brand(settings: Settings) -> Brand:
         sys.exit(str(exc))
 
 
-def _provider(settings: Settings) -> LLMProvider:
+def _provider(settings: Settings, agent: str | None = None) -> LLMProvider:
+    """The provider for `agent`: its model saved in the panel (engine/models.py), or the
+    configured one. Every provider is wrapped in the BudgetGuard (engine/budget.py)."""
     try:
-        return get_provider(settings)
+        base = get_provider(settings)
+        return ModelPicker(settings, base)(agent) if agent else base
     except (RuntimeError, ValueError) as exc:
         sys.exit(str(exc))
 
@@ -104,7 +108,7 @@ def cmd_validate(s: Settings, args) -> int:
 
 
 def cmd_ask(s: Settings, args) -> int:
-    agent = AgentZero(_brand(s), _provider(s))
+    agent = AgentZero(_brand(s), _provider(s, "agent_zero"))
     completion = agent.ask(args.question)
     print(completion.text)
     _record(s, completion.usage, "agent_zero")
@@ -113,7 +117,7 @@ def cmd_ask(s: Settings, args) -> int:
 
 def cmd_chat(s: Settings, args) -> int:
     brand = _brand(s)
-    agent = AgentZero(brand, _provider(s))
+    agent = AgentZero(brand, _provider(s, "agent_zero"))
     print(f"Agent Zero for {brand.config.display_name}. Type 'exit' to stop.\n")
     while True:
         try:
@@ -132,7 +136,7 @@ def cmd_chat(s: Settings, args) -> int:
 
 def cmd_eval_qa(s: Settings, args) -> int:
     brand = _brand(s)
-    agent = AgentZero(brand, _provider(s))
+    agent = AgentZero(brand, _provider(s, "agent_zero"))
     results = run_qa(agent, brand.path / "evals" / "agent-zero-questions.yaml")
     for r in results:
         print(f"{'PASS' if r.passed else 'FAIL'} {r.id} {r.question}")
@@ -166,7 +170,7 @@ def _print_check(result: BrandCheckResult) -> None:
 
 def cmd_brand_check(s: Settings, args) -> int:
     brand = _brand(s)
-    checker = BrandChecker(brand, None if args.no_llm else _provider(s))
+    checker = BrandChecker(brand, None if args.no_llm else _provider(s, "brand_check"))
     result = checker.check(args.text, use_llm=not args.no_llm)
     if args.json:
         print(result.model_dump_json(indent=2))
@@ -178,7 +182,7 @@ def cmd_brand_check(s: Settings, args) -> int:
 
 def cmd_eval_brand_check(s: Settings, args) -> int:
     brand = _brand(s)
-    checker = BrandChecker(brand, None if args.no_llm else _provider(s))
+    checker = BrandChecker(brand, None if args.no_llm else _provider(s, "brand_check"))
     examples = checker.checklist.test_examples
     cases = [(t, True) for t in examples.get("good", [])]
     cases += [(b["text"], False) for b in examples.get("bad", [])]
@@ -209,7 +213,7 @@ def cmd_eval_brand_check(s: Settings, args) -> int:
 def _router(s: Settings, brand: Brand, keywords: bool):
     if keywords:
         return KeywordRouter()
-    provider = _provider(s)
+    provider = _provider(s, "agent_zero")
     if s.router_model and s.provider == "anthropic":
         provider.model = s.router_model  # a cheaper model just for routing
     return LLMRouter(brand, provider)
@@ -226,11 +230,13 @@ def cmd_run(s: Settings, args) -> int:
         note = f"(no model configured: {exc})"
         provider = FakeProvider(reply=lambda _system, _messages: note)
     # Real agents need a real model; the keyword demo keeps the stubs.
-    agents = get_agents() if args.keywords else get_agents(brand, provider)
+    # The keyword demo keeps the stubs and one provider (perhaps the no-model fallback).
+    pick = (lambda _agent: provider) if args.keywords else ModelPicker(s, provider)
+    agents = get_agents() if args.keywords else get_agents(brand, provider, pick)
     orchestrator = Orchestrator(
-        answerer=AgentZero(brand, provider),
+        answerer=AgentZero(brand, pick("agent_zero")),
         router=_router(s, brand, args.keywords),
-        checker=BrandChecker(brand, provider),
+        checker=BrandChecker(brand, pick("brand_check")),
         agents=agents,
     )
     reply = orchestrator.handle(args.request)
@@ -258,7 +264,7 @@ def cmd_eval_router(s: Settings, args) -> int:
         # Same 15 requests through both designs. The loop runs with stub specialists, so
         # only the routing decisions are paid for.
         planned = _eval_routing(s, brand, _router(s, brand, False), "router")
-        loop = AgentZeroLoop(brand, _provider(s), agents=get_agents())
+        loop = AgentZeroLoop(brand, _provider(s, "agent_zero"), agents=get_agents())
         adaptive = _eval_routing(s, brand, LoopRouter(loop), "loop")
         print(f"{'':4} {'expected':<22} {'router (S1-09)':<24} loop (S2-05)")
         for a, b in zip(planned, adaptive, strict=True):
@@ -271,7 +277,7 @@ def cmd_eval_router(s: Settings, args) -> int:
         return 0 if sum(r.passed for r in adaptive) >= args.min_pass else 1
 
     if args.loop:
-        router = LoopRouter(AgentZeroLoop(brand, _provider(s), agents=get_agents()))
+        router = LoopRouter(AgentZeroLoop(brand, _provider(s, "agent_zero"), agents=get_agents()))
     else:
         router = _router(s, brand, args.keywords)
     results = _eval_routing(s, brand, router, "loop" if args.loop else "router")
@@ -286,10 +292,12 @@ def cmd_eval_router(s: Settings, args) -> int:
 def cmd_loop(s: Settings, args) -> int:
     brand = _brand(s)
     provider = _provider(s)
+    pick = ModelPicker(s, provider)
     loop = AgentZeroLoop(
         brand,
-        provider,
-        agents=get_agents(brand, provider),
+        pick("agent_zero"),
+        agents=get_agents(brand, provider, pick),
+        checker=BrandChecker(brand, pick("brand_check")),
         max_steps=args.max_steps,
         trace_dir=s.runs_dir,
     )
@@ -321,8 +329,8 @@ def _print_drafts(output: dict) -> None:
 
 def cmd_content(s: Settings, args) -> int:
     brand = _brand(s)
-    provider = _provider(s)
-    checker = BrandChecker(brand, None if args.no_llm_check else provider)
+    provider = _provider(s, "content")
+    checker = BrandChecker(brand, None if args.no_llm_check else _provider(s, "brand_check"))
     agent = ContentAgent(brand, provider, checker, use_llm_check=not args.no_llm_check)
     context = {"platform": args.platform} if args.platform else {}
     result = agent.run(Task(task_id="c1", agent="content", goal=args.brief, context=context))
@@ -339,8 +347,8 @@ def cmd_content(s: Settings, args) -> int:
 
 def cmd_eval_content(s: Settings, args) -> int:
     brand = _brand(s)
-    provider = _provider(s)
-    checker = BrandChecker(brand, None if args.no_llm_check else provider)
+    provider = _provider(s, "content")
+    checker = BrandChecker(brand, None if args.no_llm_check else _provider(s, "brand_check"))
     agent = ContentAgent(brand, provider, checker, use_llm_check=not args.no_llm_check)
     results = run_content_eval(agent, brand.path / "evals" / "content-briefs.yaml")
     drafts = first = after = 0
@@ -369,7 +377,7 @@ def cmd_eval_content(s: Settings, args) -> int:
 
 
 def _research_agent(s: Settings, args) -> ResearchAgent:
-    agent = ResearchAgent(_brand(s), _provider(s), max_searches=args.max_searches)
+    agent = ResearchAgent(_brand(s), _provider(s, "research"), max_searches=args.max_searches)
     return agent
 
 
@@ -418,7 +426,12 @@ def cmd_feedback(s: Settings, args) -> int:
     brand = _brand(s)
     store = store_for(brand.path)
     lesson, usage = learn(
-        _provider(s), brand.config.display_name, args.agent, args.original, args.correction, store
+        _provider(s, "agent_zero"),
+        brand.config.display_name,
+        args.agent,
+        args.original,
+        args.correction,
+        store,
     )
     print(f"Saved {lesson.id} for {lesson.agent}: {lesson.lesson}")
     if lesson.applies_when:
@@ -456,7 +469,10 @@ def cmd_costs(s: Settings, args) -> int:
 
 def cmd_competitor(s: Settings, args) -> int:
     agent = CompetitorAgent(
-        _brand(s), _provider(s), max_searches=args.max_searches, save_reports=not args.no_save
+        _brand(s),
+        _provider(s, "competitor"),
+        max_searches=args.max_searches,
+        save_reports=not args.no_save,
     )
     try:
         result = agent.run(Task(task_id="k1", agent="competitor", goal=args.subject))
@@ -472,8 +488,8 @@ def cmd_competitor(s: Settings, args) -> int:
 
 def _crm_agent(s: Settings, args) -> CRMAgent:
     brand = _brand(s)
-    provider = _provider(s)
-    checker = BrandChecker(brand, None if args.no_llm_check else provider)
+    provider = _provider(s, "crm")
+    checker = BrandChecker(brand, None if args.no_llm_check else _provider(s, "brand_check"))
     return CRMAgent(brand, provider, checker, use_llm_check=not args.no_llm_check)
 
 
@@ -523,8 +539,8 @@ def cmd_eval_crm(s: Settings, args) -> int:
 
 def cmd_seo(s: Settings, args) -> int:
     brand = _brand(s)
-    provider = _provider(s)
-    checker = BrandChecker(brand, None if args.no_llm_check else provider)
+    provider = _provider(s, "seo")
+    checker = BrandChecker(brand, None if args.no_llm_check else _provider(s, "brand_check"))
     agent = SEOAgent(
         brand,
         provider,

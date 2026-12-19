@@ -48,6 +48,14 @@ fi
 
 mkdir -p "$DEMO_DIR"
 
+# The demo server gets its own brands folder holding only the public brands. In DEMO_ONLY
+# mode the app refuses to start if any other brand folder is present (engine/api/demo.py),
+# so the private brand isn't just hidden from the demo: the demo process can't even see it.
+DEMO_BRANDS="$DEMO_DIR/brands"
+rm -rf "$DEMO_BRANDS"
+mkdir -p "$DEMO_BRANDS"
+cp -R brands/_template brands/example-brand "$DEMO_BRANDS/"
+
 # --- 2. clean up on exit ----------------------------------------------------------------
 # `trap CMD SIGNALS` runs CMD when the script receives one of those signals.
 # EXIT fires whenever the script ends, for any reason (finished, error, or `exit`).
@@ -81,6 +89,8 @@ PYTHON="$("$UV" run --quiet python -c 'import sys; print(sys.executable)')"
 # The VAR=value prefix sets those variables for this one command only.
 # GEMINI_MODEL: flash-lite answers reliably on the free tier (override it if you like).
 DEMO_ONLY=true \
+BRANDS_DIR="$DEMO_BRANDS" \
+BRAND=example-brand \
 GEMINI_MODEL="${GEMINI_MODEL:-gemini-flash-lite-latest}" \
   "$PYTHON" -m uvicorn --factory engine.web.app:app_from_env \
   --host "$HOST" --port "$PORT" >"$SERVER_LOG" 2>&1 &

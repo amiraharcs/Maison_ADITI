@@ -52,6 +52,7 @@
       <a href="#/knowledge" data-screen="knowledge">Brand knowledge</a>
       <a href="#/reports" data-screen="reports">Reports</a>
       <a href="#/clients" data-screen="clients">Clients (CRM)</a>
+      <a href="#/billing" data-screen="billing">API &amp; billing</a>
     </div>
     <div class="side-foot">
       <div class="card spend">
@@ -171,6 +172,24 @@
           </div>
           <aside id="client-view" class="card split-side stack-14 rise delay-10" aria-label="Client record"></aside>
         </div>
+      </section>
+
+      <!-- API & BILLING (account-wide: every brand together) -->
+      <section data-view="billing" class="view" hidden>
+        <header class="rise">
+          <p class="eyebrow">API &amp; billing</p>
+          <h1 class="title">Keys, spending and models</h1>
+          <p class="lede">For the whole account: every brand together. Spending comes from this engine's own usage log, in US dollars.</p>
+        </header>
+        <section id="keys-card" class="card stack-14 rise" aria-labelledby="keys-title"></section>
+        <div class="split">
+          <section id="month-card" class="card split-main stack-12 rise delay-10" aria-label="This month"></section>
+          <section id="limit-card" class="card split-side stack-12 rise delay-15" aria-label="Monthly limit"></section>
+        </div>
+        <section id="models-card" class="card table-wrap stack-12 rise" aria-label="Models"></section>
+        <section id="history-card" class="card stack-14 rise" aria-label="Usage history"></section>
+        <section id="provider-card" class="card stack-12 rise" aria-label="Provider check" hidden></section>
+        <section id="payments-card" class="card stack-10 rise" aria-label="Payments and invoices"></section>
       </section>
 
     </div>

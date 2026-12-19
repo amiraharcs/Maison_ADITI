@@ -90,6 +90,12 @@ def test_usage_summary_is_null_without_data(make_client):
         "requests": None,
         "brand_check_pass_rate": None,
         "avg_cost_usd": None,
+        # The monthly limit (Part A2): MONTHLY_BUDGET_USD until one is saved in the panel.
+        "limit_usd": 40.0,
+        "warn_at_percent": 80,
+        "hard_stop": True,
+        "percent_used": None,
+        "status": "ok",
     }
 
 
@@ -114,7 +120,20 @@ def test_usage_summary_from_the_logs(make_client):
         "requests": 2,
         "brand_check_pass_rate": 0.5,
         "avg_cost_usd": 0.15,
+        "limit_usd": 25.0,
+        "warn_at_percent": 80,
+        "hard_stop": True,
+        "percent_used": 1.2,  # account-wide: $0.30 of $25
+        "status": "ok",
     }
+
+
+def test_usage_summary_without_a_brand_is_the_whole_account(make_client):
+    client = make_client()
+    write_log(client, [row("content", request="a"), row("seo", brand="private-house", request="p")])
+    whole = client.get("/api/usage/summary").json()
+    assert whole["month_spend_usd"] == 0.2 and whole["requests"] == 2
+    assert whole["brand_check_pass_rate"] is None
 
 
 def test_activity_is_newest_first_and_limited(make_client):

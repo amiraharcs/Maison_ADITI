@@ -18,6 +18,8 @@
   --amber: #7A4F10;
   --amber-soft: #F4E9D6;
   --grey-soft: #ECE8E1;
+  --red: #8A2A1F; /* deep red: the monthly limit has stopped calls */
+  --red-soft: #F3E1DD;
   --white: #FFFFFF;
   --serif: "Cormorant Garamond", Georgia, serif;
   --sans: Inter, system-ui, sans-serif;
@@ -181,6 +183,49 @@ input, textarea, select { font-family: inherit; font-size: 14px; color: var(--in
 .record dd { margin: 0; }
 .suggest { padding: 16px; background: var(--ground); border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
 .draft { margin: 0; font-size: 13px; font-style: italic; white-space: pre-line; }
+
+/* --- API & billing --- */
+.key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 0; border-top: 1px solid var(--line-soft); }
+.key-row:first-of-type { border-top: 0; }
+.key-name { flex: 1 1 200px; display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.key-meta { flex: 2 1 260px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ink-2); }
+.key-meta code { font-size: 12px; background: var(--ground); padding: 2px 6px; border-radius: 4px; }
+.key-form { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 10px; }
+.key-form input { flex: 1 1 280px; min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; }
+.key-what { font-weight: 400; }
+.card-pad { padding: 20px 20px 4px; }
+.status-dot { width: 9px; height: 9px; border-radius: 5px; background: var(--line-strong); flex: none; }
+.status-dot.on { background: var(--accent); }
+.status-dot.bad { background: var(--amber); }
+.note { margin: 0; padding: 10px 14px; background: var(--ground); border-radius: 8px; font-size: 13px; color: var(--ink-2); }
+.big-number { font-family: var(--serif); font-size: 40px; font-weight: 600; line-height: 1; }
+.bar.tall, .bar.tall .bar-fill { height: 10px; border-radius: 5px; }
+.bar-fill.warning { background: var(--amber); }
+.bar-fill.stopped { background: var(--red); }
+.badge-stopped { background: var(--red-soft); color: var(--red); }
+.badge-free { background: var(--accent-soft); color: var(--accent); }
+.stats { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; font-size: 13px; }
+.stats dt { color: var(--muted); font-size: 12px; }
+.stats dd { margin: 0; font-weight: 600; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+.switch { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.switch input { appearance: none; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: var(--line-strong); position: relative; cursor: pointer; transition: background .3s; flex: none; }
+.switch input::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 8px; background: var(--white); transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { transform: translateX(18px); }
+.switch input:disabled { cursor: not-allowed; opacity: .6; }
+.models-table select { min-height: 36px; max-width: 100%; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--white); }
+.chart { width: 100%; height: auto; display: block; }
+.chart .bar-day { fill: var(--accent); opacity: .85; transition: opacity .2s; }
+.chart .bar-day:hover { opacity: 1; }
+.chart .bar-empty { fill: var(--line-soft); }
+.chart .axis { stroke: var(--line); }
+.chart text { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+.chart-bars rect { animation: rise .7s cubic-bezier(.2, .7, .2, 1) both; }
+.toggle { display: inline-flex; padding: 3px; background: var(--ground); border-radius: 18px; }
+.toggle button { min-height: 32px; padding: 0 14px; border: 0; border-radius: 15px; background: transparent; font-size: 13px; color: var(--ink-2); }
+.toggle button[aria-pressed="true"] { background: var(--white); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* --- toast: calm, not alarming --- */
 .toast { position: fixed; right: 24px; bottom: 24px; max-width: min(420px, calc(100vw - 48px)); padding: 14px 18px; background: var(--white); border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 10px; box-shadow: 0 14px 30px -18px rgba(31, 29, 26, .35); font-size: 13px; animation: rise .4s cubic-bezier(.2, .7, .2, 1) both; z-index: 10; }

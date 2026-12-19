@@ -1,0 +1,25 @@
+# Render blueprint: the always-live public demo (example brand only, free Gemini tier).
+# Render reads this file when you create a Blueprint from the repo (README: "Always-live
+# demo (Render)"). It holds no secrets: the two `sync: false` values are typed into
+# Render's dashboard and never stored in this public repo.
+services:
+  - type: web
+    name: agent-zero-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    # Render restarts the service when this stops answering. It never calls a model.
+    healthCheckPath: /health
+    envVars:
+      - key: DEMO_ONLY # example brand only, read-only, rate-limited (engine/api/demo.py)
+        value: "true"
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL # answers reliably on the free tier
+        value: gemini-flash-lite-latest
+      - key: DAILY_CALL_CAP # model calls per day, all visitors together
+        value: "150"
+      - key: GEMINI_API_KEY # a free-tier key from Google AI Studio
+        sync: false
+      - key: ALLOWED_ORIGIN # optional: another site allowed to call the API (CORS)
+        sync: false
